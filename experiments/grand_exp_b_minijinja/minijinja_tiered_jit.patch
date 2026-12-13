@@ -1,0 +1,310 @@
+diff --git a/minijinja/Cargo.toml b/minijinja/Cargo.toml
+index 231fdee..ab78764 100644
+--- a/minijinja/Cargo.toml
++++ b/minijinja/Cargo.toml
+@@ -36,6 +36,13 @@ serde = ["dep:serde"]
+ 
+ # Speedups
+ speedups = ["v_htmlescape", "dep:zmij", "dep:itoa"]
++jit = [
++    "dep:cranelift-codegen",
++    "dep:cranelift-frontend",
++    "dep:cranelift-jit",
++    "dep:cranelift-module",
++    "dep:cranelift-native",
++]
+ 
+ # Engine Features
+ builtins = []
+@@ -67,6 +74,11 @@ indexmap = { version = "2.2.0", optional = true }
+ unicode-ident = { version = "1.0.5", optional = true }
+ unicase = { version = "2.6.0", optional = true }
+ stacker = { version = "0.1.15", optional = true }
++cranelift-codegen = { version = "0.116", optional = true }
++cranelift-frontend = { version = "0.116", optional = true }
++cranelift-jit = { version = "0.116", optional = true }
++cranelift-module = { version = "0.116", optional = true }
++cranelift-native = { version = "0.116", optional = true }
+ 
+ [dev-dependencies]
+ insta = { version = "1.38.0", features = ["glob", "serde"] }
+diff --git a/minijinja/src/environment.rs b/minijinja/src/environment.rs
+index ed464cf..760a2e0 100644
+--- a/minijinja/src/environment.rs
++++ b/minijinja/src/environment.rs
+@@ -76,6 +76,7 @@ pub struct Environment<'source> {
+     undefined_behavior: UndefinedBehavior,
+     formatter: Arc<FormatterFunc>,
+     formatter_is_default: bool,
++    hot_filter_override_mask: u8,
+     #[cfg(feature = "debug")]
+     debug: bool,
+     #[cfg(feature = "fuel")]
+@@ -118,6 +119,7 @@ impl<'source> Environment<'source> {
+             undefined_behavior: UndefinedBehavior::default(),
+             formatter: default_formatter(),
+             formatter_is_default: true,
++            hot_filter_override_mask: if cfg!(feature = "builtins") { 0 } else { 0xFF },
+             #[cfg(feature = "debug")]
+             debug: cfg!(debug_assertions),
+             #[cfg(feature = "fuel")]
+@@ -141,6 +143,7 @@ impl<'source> Environment<'source> {
+             undefined_behavior: UndefinedBehavior::default(),
+             formatter: default_formatter(),
+             formatter_is_default: true,
++            hot_filter_override_mask: 0xFF,
+             #[cfg(feature = "debug")]
+             debug: cfg!(debug_assertions),
+             #[cfg(feature = "fuel")]
+@@ -737,14 +740,26 @@ impl<'source> Environment<'source> {
+         Rv: FunctionResult,
+         Args: for<'a> FunctionArgs<'a>,
+     {
+-        Arc::make_mut(&mut self.filters).insert(name.into(), Value::from_function(f));
++        let name = name.into();
++        if matches!(name.as_ref(), "upper" | "lower" | "length" | "default" | "d" | "escape" | "e" | "safe") {
++            self.hot_filter_override_mask |= 1;
++        }
++        Arc::make_mut(&mut self.filters).insert(name, Value::from_function(f));
+     }
+ 
+     /// Removes a filter by name.
+     pub fn remove_filter(&mut self, name: &str) {
++        if matches!(name, "upper" | "lower" | "length" | "default" | "d" | "escape" | "e" | "safe") {
++            self.hot_filter_override_mask |= 1;
++        }
+         Arc::make_mut(&mut self.filters).remove(name);
+     }
+ 
++    #[inline(always)]
++    pub(crate) fn hot_filters_unmodified(&self) -> bool {
++        self.hot_filter_override_mask == 0
++    }
++
+     /// Adds a new test function.
+     ///
+     /// Test functions are similar to filters but perform a check on a value
+diff --git a/minijinja/src/lib.rs b/minijinja/src/lib.rs
+index f7c88a3..dc2fc53 100644
+--- a/minijinja/src/lib.rs
++++ b/minijinja/src/lib.rs
+@@ -293,3 +293,6 @@ pub mod machinery {
+         crate::vm::eval(env, instructions, root, blocks, out, auto_escape)
+     }
+ }
++
++#[cfg(feature = "jit")]
++pub use crate::vm::jit::{jit_stats, reset_jit_stats, set_jit_sync, set_jit_threshold, JitStats};
+diff --git a/minijinja/src/output.rs b/minijinja/src/output.rs
+index 7a4a2c0..51c74f7 100644
+--- a/minijinja/src/output.rs
++++ b/minijinja/src/output.rs
+@@ -33,6 +33,7 @@ pub enum CaptureMode {
+ pub struct Output<'a> {
+     w: *mut (dyn fmt::Write + 'a),
+     target: *mut (dyn fmt::Write + 'a),
++    string_buf: Option<*mut String>,
+     capture_stack: Vec<Option<String>>,
+     // bytes written that were not yet charged against the fuel.
+     #[cfg(feature = "fuel")]
+@@ -47,6 +48,7 @@ impl<'a> Output<'a> {
+         Self {
+             w,
+             target: w,
++            string_buf: None,
+             capture_stack: Vec::new(),
+             #[cfg(feature = "fuel")]
+             uncharged_bytes: 0,
+@@ -55,6 +57,46 @@ impl<'a> Output<'a> {
+         }
+     }
+ 
++    pub(crate) fn from_string(s: &'a mut String) -> Self {
++        let ptr: *mut String = s;
++        Self {
++            w: ptr,
++            target: ptr,
++            string_buf: Some(ptr),
++            capture_stack: Vec::new(),
++            #[cfg(feature = "fuel")]
++            uncharged_bytes: 0,
++            #[cfg(feature = "debug")]
++            span_recorder: None,
++        }
++    }
++
++    #[inline(always)]
++    pub(crate) fn direct_string_mut(&mut self) -> Option<&mut String> {
++        if self.capture_stack.is_empty() {
++            self.string_buf.map(|p| unsafe { &mut *p })
++        } else {
++            None
++        }
++    }
++
++    #[inline(always)]
++    pub(crate) fn is_capturing(&self) -> bool {
++        !self.capture_stack.is_empty()
++    }
++
++    #[inline(always)]
++    pub(crate) fn has_span_recorder(&self) -> bool {
++        #[cfg(feature = "debug")]
++        {
++            self.span_recorder.is_some()
++        }
++        #[cfg(not(feature = "debug"))]
++        {
++            false
++        }
++    }
++
+     /// Creates a new output that writes into a span recorder.
+     #[cfg(feature = "debug")]
+     pub(crate) fn with_span_recorder(recorder: &'a mut OutputSpanRecorder) -> Self {
+@@ -64,6 +106,7 @@ impl<'a> Output<'a> {
+         Self {
+             w: ptr,
+             target: ptr,
++            string_buf: None,
+             capture_stack: Vec::new(),
+             span_recorder: NonNull::new(ptr),
+             #[cfg(feature = "fuel")]
+@@ -79,6 +122,7 @@ impl<'a> Output<'a> {
+         Self {
+             w: NullWriter::get_mut(),
+             target: NullWriter::get_mut(),
++            string_buf: None,
+             capture_stack: vec![None],
+             #[cfg(feature = "fuel")]
+             uncharged_bytes: 0,
+diff --git a/minijinja/src/template.rs b/minijinja/src/template.rs
+index c6d9bc6..6e9f4c4 100644
+--- a/minijinja/src/template.rs
++++ b/minijinja/src/template.rs
+@@ -283,7 +283,7 @@ impl<'env, 'source> Template<'env, 'source> {
+ 
+     fn _render(&self, root: Value) -> Result<String, Error> {
+         let mut rv = String::with_capacity(self.compiled.buffer_size_hint);
+-        self._eval(root, &mut Output::new(&mut rv)).map(|_| rv)
++        self._eval(root, &mut Output::from_string(&mut rv)).map(|_| rv)
+     }
+ 
+     fn _capture_state(self, root: Value) -> Result<Captured<'source>, Error> {
+@@ -292,7 +292,7 @@ impl<'env, 'source> Template<'env, 'source> {
+             this,
+             move |template| -> Result<CapturedData<'_>, Error> {
+                 let mut output = String::with_capacity(template.compiled.buffer_size_hint);
+-                let (_, state) = ok!(template._eval(root, &mut Output::new(&mut output)));
++                let (_, state) = ok!(template._eval(root, &mut Output::from_string(&mut output)));
+                 Ok(CapturedData { output, state })
+             }
+         ));
+@@ -323,14 +323,29 @@ impl<'env, 'source> Template<'env, 'source> {
+         root: Value,
+         out: &mut Output,
+     ) -> Result<(Option<Value>, State<'_, 'env>), Error> {
+-        vm::eval(
+-            self.env,
+-            &self.compiled.instructions,
+-            root,
+-            &self.compiled.blocks,
+-            out,
+-            self.compiled.initial_auto_escape.clone(),
+-        )
++        #[cfg(feature = "jit")]
++        {
++            vm::eval_with_jit(
++                self.env,
++                &self.compiled.instructions,
++                root,
++                &self.compiled.blocks,
++                out,
++                self.compiled.initial_auto_escape.clone(),
++                &self.compiled.jit_slot,
++            )
++        }
++        #[cfg(not(feature = "jit"))]
++        {
++            vm::eval(
++                self.env,
++                &self.compiled.instructions,
++                root,
++                &self.compiled.blocks,
++                out,
++                self.compiled.initial_auto_escape.clone(),
++            )
++        }
+     }
+ 
+     /// Returns a set of all undeclared variables in the template.
+@@ -446,6 +461,9 @@ pub struct CompiledTemplate<'source> {
+     pub syntax_config: SyntaxConfig,
+     /// The initial setting of auto escaping.
+     pub initial_auto_escape: AutoEscape,
++    /// Lock-free tiered JIT compilation slot.
++    #[cfg(feature = "jit")]
++    pub(crate) jit_slot: Arc<crate::vm::jit::JitSlot>,
+ }
+ 
+ impl fmt::Debug for CompiledTemplate<'_> {
+@@ -486,6 +504,8 @@ impl<'source> CompiledTemplate<'source> {
+             buffer_size_hint,
+             syntax_config: config.syntax_config.clone(),
+             initial_auto_escape: (config.default_auto_escape)(name),
++            #[cfg(feature = "jit")]
++            jit_slot: Arc::new(crate::vm::jit::JitSlot::new()),
+         })
+     }
+ }
+diff --git a/minijinja/src/vm/mod.rs b/minijinja/src/vm/mod.rs
+index e8cc3c3..dbe3076 100644
+--- a/minijinja/src/vm/mod.rs
++++ b/minijinja/src/vm/mod.rs
+@@ -38,6 +38,8 @@ mod loop_object;
+ mod macro_object;
+ #[cfg(feature = "multi_template")]
+ mod module_object;
++#[cfg(feature = "jit")]
++pub(crate) mod jit;
+ mod state;
+ 
+ // the cost of a single include against the stack limit.
+@@ -122,6 +124,19 @@ pub(crate) fn eval<'env, 'template>(
+     Executor::eval(env, instructions, root, blocks, out, auto_escape)
+ }
+ 
++#[cfg(feature = "jit")]
++pub(crate) fn eval_with_jit<'env, 'template>(
++    env: &'env Environment<'env>,
++    instructions: &'template Instructions<'env>,
++    root: Value,
++    blocks: &'template BTreeMap<&'env str, Instructions<'env>>,
++    out: &mut Output,
++    auto_escape: AutoEscape,
++    jit_slot: &std::sync::Arc<jit::JitSlot>,
++) -> Result<(Option<Value>, State<'template, 'env>), Error> {
++    jit::eval_with_jit(env, instructions, root, blocks, out, auto_escape, jit_slot)
++}
++
+ #[cfg(feature = "multi_template")]
+ pub(crate) fn call_block<'env>(
+     name: &str,
+@@ -1385,7 +1400,7 @@ impl<'env> Executor<'env> {
+         }
+     }
+ 
+-    fn push_loop(
++    pub(super) fn push_loop(
+         state: &mut State<'_, 'env>,
+         iterable: Value,
+         flags: u8,
+@@ -1447,7 +1462,7 @@ impl<'env> Executor<'env> {
+         })
+     }
+ 
+-    fn unpack_list(stack: &mut Stack, count: usize) -> Result<(), Error> {
++    pub(super) fn unpack_list(stack: &mut Stack, count: usize) -> Result<(), Error> {
+         let top = stack.pop();
+         let iter = ok!(top.as_object().and_then(|x| x.try_iter()).ok_or_else(|| {
+             Error::new(ErrorKind::CannotUnpack, "value is not iterable").with_undefined_origin(&top)

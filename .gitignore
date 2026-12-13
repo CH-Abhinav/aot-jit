@@ -1,0 +1,13 @@
+target/
+*.class
+*.jar
+.venv/
+__pycache__/
+.work/
+_staging/
+*.parquet
+*.db
+*.db-wal
+*.db-shm
+*.pending-snap
+*.zip

@@ -1,0 +1,1 @@
+B3 eager    | Total:  11.72s |     8536 req/s | P50:   54.9us | P95:  138.4us | P99: 2117.8us | P99.9:  3112.3us | Max:   7827.9us | Compiles: 1000 | Evict:    0 | Bail: 0 | Unsup: 0 | PeakRSS:  39.8 MiB | SHA256: e10ad7941dd4cc22

@@ -1,0 +1,17 @@
+[package]
+name = "mj_bench"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["jit"]
+jit = ["minijinja/jit"]
+
+[dependencies]
+minijinja = { path = "../../../.work/minijinja/minijinja", features = ["serde", "builtins", "macros", "speedups", "loop_controls", "urlencode", "json"] }
+serde = { version = "1.0", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

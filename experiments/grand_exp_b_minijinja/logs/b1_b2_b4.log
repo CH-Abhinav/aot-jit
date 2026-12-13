@@ -1,0 +1,20 @@
+=== B1: Upstream Official minijinja Benchmarks (30 interleaved paired trials) ===
+B1 render (all_elem) | Stock: med    43.37 us (mean    43.76 +/-  1.02, sd  2.84) | JIT: med    43.09 us (mean    43.31 +/-  0.99, sd  2.77) | Speedup: 1.01x | SHA256: 74037fc61f16b7e9..
+B1 loop_map_items   | Stock: med  2721.10 us (mean  2696.78 +/- 31.76, sd 88.76) | JIT: med  1827.24 us (mean  1809.36 +/- 27.05, sd 75.58) | Speedup: 1.49x | SHA256: 473884940c1ec53d..
+B1 tuple_ops        | Stock: med    50.71 us (mean    51.01 +/-  0.72, sd  2.01) | JIT: med    44.18 us (mean    43.59 +/-  0.65, sd  1.83) | Speedup: 1.15x | SHA256: 61e4b81cb0f5d778..
+
+=== B2: 50,000-Row Dynamic HTML Table (30 interleaved paired trials) ===
+Output size: 4688287 bytes (4.47 MiB) | SHA-256: 40e8be2b9ec7f8def8fe49948df19c63686fb4249d8cc70ec7d8be594e4db638 | First JIT render+compile: 16.58 ms
+B2a Serde Structs    | Stock: med  27.69 ms (mean  27.64 +/- 0.20, sd 0.55,  161.5 MiB/s) | JIT: med  11.21 ms (mean  11.23 +/- 0.11, sd 0.31,  399.0 MiB/s) | Speedup: 2.47x
+B2b ZeroCopy Object  | Stock: med  27.83 ms (mean  27.49 +/- 0.29, sd 0.80,  160.7 MiB/s) | JIT: med  12.85 ms (mean  12.82 +/- 0.18, sd 0.51,  348.0 MiB/s) | Speedup: 2.17x
+Peak RSS after B2: 55.3 MiB
+
+=== B4a: Adversarial Cold Traffic (K=2,000 unique one-shot templates) ===
+B4a Cold K=2000 | Stock med: 34.34 ms | Tiered (T=16) med: 34.24 ms | Delta: -0.29% | JIT Compiles: 0 | SHA256: b538af96ef96eaf6..
+
+=== B4b: Mid-Stream Type Shift, Unicode, Undefined & Guard Bailout ===
+B4b-1 Serde->CustomObject | Parity: OK (SHA256 119de162747d070b..) | Latency: 31.3 us
+B4b-2 Non-ASCII Unicode   | Parity: OK (SHA256 97b861453d30b604..) | Latency: 3.9 us
+B4b-3 MissingKey Lenient  | Parity: OK (SHA256 673372b819f77c98..) | Latency: 1.8 us
+B4b-4 MissingKey Strict   | Exact Error Match (UndefinedError) | Latency: 1142.2 us
+B4b-5 CustomFilter Guard  | Parity: OK (SHA256 1acd357aa14fc285..) | Latency: 65.4 us

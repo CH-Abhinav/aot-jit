@@ -1,0 +1,1 @@
+B3 stock    | Total:  21.06s |     4748 req/s | P50:  114.9us | P95:  297.2us | P99: 2275.3us | P99.9:  2346.7us | Max:   4188.3us | Compiles:    0 | Evict:    0 | Bail: 0 | Unsup: 0 | PeakRSS:  14.5 MiB | SHA256: e10ad7941dd4cc22
