@@ -1,6 +1,6 @@
 # AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![CI](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml/badge.svg)](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
 This repository measures the exact boundary between ahead-of-time native binaries, lightweight embedded JIT compilation (`cranelift-jit`), and managed speculative JIT (`OpenJDK 25 HotSpot C2`) across 26 experiments, 9 production Rust crates, and 2 drop-in upstream engine integrations (**Apache DataFusion 56.0** and **`mitsuhiko/minijinja` v3.1.0**). Runtime specialization beats AOT interpretation when it eliminates dispatch, allocation, and intermediate-buffer passes—until workloads hit vectorized SIMD prefilters, sub-cliff payloads, DRAM bandwidth saturation, or serial latency chains. Neither pure AOT nor eager JIT survives multi-tenant Zipfian traffic alone; tiered **AOT cold-path + latency-gated async JIT hot-path** wins both throughput and P99.9 tail latency.
@@ -13,6 +13,10 @@ This repository measures the exact boundary between ahead-of-time native binarie
 | **Dynamic SQL, templates, WAF, VRL, NDJSON, multi-tenant streams** | **Tiered Rust AOT + Async Cranelift** (`0.116`) | `0.4–2.3 ms` compile, `+0.1 MB` RSS, raw pointer codegen, zero cold tax | No managed OOP runtime or live Java class hot-swap |
 | **Open OOP rule graphs, hot-reloaded plugins, tight scalar/wire loops** | **Rust Front-Door + Embedded Java 25 C2** (`Panama FFM` / `JNI`) | Rust Tokio I/O + off-heap arenas (`-Xmx64m`), C2 loop peeling & `URLClassLoader` swap | `~28–86 ms` JVM boot, `+50–98 MB` RSS, C2 warmup & deopt cliffs |
 | **Pure managed business services (no native/off-heap bottleneck)** | **Pure Java 25 (Virtual Threads)** | Single toolchain, zero FFI boundary | Higher heap/GC RSS and lower HTTP framing throughput than Tokio |
+
+![When to Use AOT vs. Tiered AOT+JIT vs. Pure JIT](reports/figures/aot_vs_jit_decision_map.png)
+
+Full mathematical derivation and empirical verification of all 5 equations: [docs/analytical_cost_model.md](docs/analytical_cost_model.md).
 
 ---
 
@@ -55,8 +59,8 @@ Full 2D compilation-cliff sweep (`B5`) and trade-off analysis: [`reports/minijin
 
 ### 3. Why Pure AOT and Pure Eager JIT Both Lose Under Multi-Tenant Traffic (Run 20 & Run 21)
 
-- **Run 20 (`experiments/run20_tiered_zipf/`):** Eager JIT collapses on cold/long-tail rules (Regime 4 Uniform Cold: `2.7k req/s`, `16.5 ms` P99.9 vs. Pure Rust AOT `20.9k req/s`), and naive async C2 promotion exposes requests to the JVM **Interpreter Valley** before C2 finishes. Latency-gated background promotion (`Tiered AOT+C2`) keeps cold rules on native Rust AOT and promotes hot rules only after off-critical-path warmup, winning all 4 regimes (`89.2k` vs. `60.0k` Pure Rust / `22.8k` Eager C2 in Regime 1; `39.6k` vs. `2.7k` Eager C2 in Regime 4).
-- **Run 21 (`experiments/run21_pgo_deopt/`):** Java 25 HotSpot C2 speculatively devirtualizes monomorphic and bimorphic `interface Op[]` loops (`17.7 µs` vs. Rust `&dyn Op` `26.5 µs`), but phase transitions trigger **46x–49x deoptimization cliffs** (`816.9 µs` and `863.5 µs` on Windows AVX2) and megamorphic fallback (`61.9 µs`), whereas Cranelift (`0 PGO`) stays flat at `25.3–31.1 µs` and closed Rust `enum` stays flat at `16.1–16.9 µs`.
+- **Run 20 (`experiments/run20_tiered_zipf/`, Xeon 2 vCPUs):** Pure Rust AOT (`117.0k / 28.5k / 7.5k req/s` across Regimes 1–3) is stable on cold traffic (`107.3k req/s`), whereas Pure Eager Java 25 C2 (`39.9k` in Regime 1) collapses **7.8x** on Uniform Cold (`13.8k req/s`) and Pure Eager Cranelift collapses **4.1x** (`26.4k req/s`). Latency-Gated Tiered AOT+Java C2 recovers throughput (`112.3k / 31.2k / 8.5k req/s`) and P50/P95, but still suffers `1.5–2.3 ms` P99.9 contention spikes. **Tiered Rust AOT + Async Cranelift** sweeps every regime—**`228.8k / 62.3k / 16.8k req/s`** (**1.96x–2.24x** over Pure Rust AOT while beating AOT on P50, P99, P99.9, and Max) and holds **`104.7k` vs. `107.3k req/s`** (`0` compiles) on all-cold adversarial traffic inside a `3.0 MB` binary.
+- **Run 21 (`experiments/run21_pgo_deopt/`, Xeon):** Java 25 HotSpot C2 speculatively devirtualizes monomorphic and bimorphic `interface Op[]` loops (`6.17 µs` Mono / `6.21 µs` Bi — **7.89x** over Rust `&dyn Op` `48.69 µs` and **3.97x** over Cranelift `24.48 µs`, matching closed Rust `enum` `6.10 µs`), but phase transitions trigger **66x–100x deoptimization spikes** (`433.7 µs` and `615.5 µs`) and megamorphic fallback (`26.51 µs` vs. Cranelift's flat `24.60 µs`).
 
 ![Run 20 Zipfian Tiering](reports/figures/run20_zipfian_tiering.png)
 
@@ -66,9 +70,16 @@ Full 2D compilation-cliff sweep (`B5`) and trade-off analysis: [`reports/minijin
 
 ### 4. Real-World 8-Way SQLite Web Stack (`experiments/realworld_web/`)
 
-An 8-way HTTP matrix (`Axum + Tokio + rusqlite`, `Javalin Virtual Threads + sqlite-jdbc`, `Cranelift 0.116`, and `Panama FFM` / `JNI` bridges) over a 95R/5W SQLite WAL dashboard (`run_all_8.py` runs Part 2B's 200-op dynamic pricing rule × 200 rows/request):
+An 8-way HTTP matrix (`Axum + Tokio + rusqlite`, `Javalin Virtual Threads + sqlite-jdbc`, `Cranelift 0.116`, and `Panama FFM` / `JNI` bridges) over a 95R/5W SQLite WAL database (`run_all_8.py` runs Part 2B's 200-op dynamic pricing rule × 200 rows/request on Xeon 2 vCPUs):
 
-- **Front-Door & Amdahl Laws:** Putting Rust Tokio in front of Java (`Rust -> Java`) consistently outperforms `Java VT -> Rust` on HTTP framing and tail latency, while Amdahl's Law bounds total end-to-end JIT gains when SQLite WAL I/O and HTML serialization dominate over rule compute (as detailed across Runs 2, 4, 5, and Part 1/2B in [`reports/rust_java_hybrid_benchmarks.md`](reports/rust_java_hybrid_benchmarks.md)).
+| Benchmark Part | Architecture | Throughput | P99 Latency | Key Finding |
+| :--- | :--- | ---: | ---: | :--- |
+| **Part 1 (SQLite CRUD, 640 ops/req)** | **Rust + Cranelift JIT** (`9.4 MB` RSS) | **31,313 req/s** | — | **+1.7%** over Pure Rust AOT (`30,784 req/s`) — Amdahl-bounded by SQLite I/O |
+| **Part 1 (SQLite CRUD)** | **Rust -> Java 25 C2** vs. `Java -> Rust` | **28,046** vs. 19,963 req/s | — | Front-door law: **+41% RPS** and **2.3x–3.3x** lower P99 with Tokio at the edge |
+| **Part 2B (40k-op Dashboard)** | **Rust + Cranelift JIT** vs. Rust AOT / Pure Java | **7,830 req/s** | — | **+9.4%** over Pure Rust AOT (`7,159`) and **2.05x** over Pure Java (`3,818 req/s`) |
+| **Part 2B (40k-op Dashboard)** | **Rust -> Java C2** vs. `Java C2 -> Rust SQLite` | **7,268** vs. 5,359 req/s | **8.05** vs. 32.37 ms | **+35.6% RPS**, **4.0x** lower P99, and **7.4x** lower P99.9 (`Rust -> Java` wins) |
+
+*(Earlier exploratory HTTP/FFM baselines and hybrid runs are archived in [`reports/rust_java_hybrid_benchmarks.md`](reports/rust_java_hybrid_benchmarks.md).)*
 
 ---
 

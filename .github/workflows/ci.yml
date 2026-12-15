@@ -2,7 +2,7 @@ name: CI Correctness & Parity Gates
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
   pull_request:
 
 env:
@@ -17,13 +17,13 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Clone & patch upstream mitsuhiko/minijinja (f42734b)
+        run: bash experiments/grand_exp_b_minijinja/setup_minijinja.sh
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             experiments/grand_exp_b_minijinja/mj_bench
-
-      - name: Clone & patch upstream mitsuhiko/minijinja (f42734b)
-        run: bash experiments/grand_exp_b_minijinja/setup_minijinja.sh
 
       - name: Gate 1 — Upstream workspace tests (default T=16)
         working-directory: .work/minijinja
@@ -33,7 +33,30 @@ jobs:
         working-directory: .work/minijinja
         env:
           MINIJINJA_JIT_THRESHOLD: "1"
-        run: cargo test --workspace --all-features
+          MINIJINJA_JIT_LOG_STATS: /tmp/gate2_stats.log
+        run: |
+          rm -f /tmp/gate2_stats.log
+          cargo test --workspace --all-features
+
+      - name: Summarize Gate 2 Tier-1 vs. Tier-0 render coverage
+        run: |
+          python3 - <<'PY'
+          import re
+          totals = dict(compiles=0, unsupported_templates=0, tier1_renders=0, tier0_renders=0,
+                        guard_skips=0, unsupported_renders=0, cold_renders=0, bailouts=0, evictions=0)
+          with open("/tmp/gate2_stats.log", encoding="utf-8") as f:
+              for line in f:
+                  for k in totals:
+                      m = re.search(rf"\b{k}=(\d+)", line)
+                      if m:
+                          totals[k] += int(m.group(1))
+          total_renders = totals["tier1_renders"] + totals["tier0_renders"]
+          t1_pct = (100.0 * totals["tier1_renders"] / total_renders) if total_renders else 0.0
+          t0_pct = (100.0 * totals["tier0_renders"] / total_renders) if total_renders else 0.0
+          print("Gate 2 aggregated telemetry:", totals)
+          print(f"Tier-1 renders: {totals['tier1_renders']} / {total_renders} ({t1_pct:.2f}%)")
+          print(f"Tier-0 renders: {totals['tier0_renders']} / {total_renders} ({t0_pct:.2f}%)")
+          PY
 
       - name: Build mj_bench (--release --features jit)
         working-directory: experiments/grand_exp_b_minijinja/mj_bench
