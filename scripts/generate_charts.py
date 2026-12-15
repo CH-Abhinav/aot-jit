@@ -334,8 +334,8 @@ def chart_decision_map():
     pts = [
         (50, 50, "B5 (50x50: 1.00x)", (18, 180), "#0F4C81"),
         (100, 25, "B5 (100x25: 0.98x)", (180, 58), "#0F4C81"),
-        (500, 5, "B5 (500x5: 0.98x)", (1050, 11), "#0F4C81"),
-        (50000, 1.15, "B2a (50k x 1: 2.01x Eager)", (7200, 2.3), "#1B6CA8"),
+        (500, 5, "B5 (500x5: 0.98x)", (1050, 14), "#0F4C81"),
+        (50000, 1.15, "B2a (50k x 1: 2.01x Eager)", (4200, 2.2), "#1B6CA8"),
     ]
     for px, py, lbl, (tx, ty), col in pts:
         ax1.scatter([px], [py], color=col, edgecolor="white", s=55, zorder=5)
@@ -351,14 +351,14 @@ def chart_decision_map():
             zorder=6,
         )
 
-    # TPC-H Q1 arrow at top-right (6M x 1 lies off-scale to the right)
+    # TPC-H Q1 arrow at bottom-right (pointing toward N=6M, R=1)
     ax1.annotate(
         "TPC-H Q1 (N=6M, R=1: 2.65x) ->",
-        xy=(92000, 620),
-        xytext=(3800, 620),
+        xy=(92000, 1.65),
+        xytext=(3800, 5.8),
         va="center",
         arrowprops=dict(arrowstyle="->", color="#1B6CA8", lw=1.5),
-        fontsize=8.2,
+        fontsize=8.0,
         color="#1B6CA8",
         fontweight="bold",
         bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#1B6CA8", alpha=0.92),
@@ -396,18 +396,18 @@ def chart_decision_map():
     ax1.spines["right"].set_visible(False)
 
     # --- Panel B: 4-Regime Architecture Selector ---
-    # L-shaped Pure AOT region: left band (0..3.0, 0..100) + bottom Amdahl floor (3.0..10.0, 0..22)
+    # L-shaped Pure AOT region: left band (0..3.0, 0..100) + bottom Amdahl floor (3.0..10.0, 0..12)
     aot_poly = Polygon(
-        [(0.0, 0.0), (10.0, 0.0), (10.0, 22.0), (3.0, 22.0), (3.0, 100.0), (0.0, 100.0)],
+        [(0.0, 0.0), (10.0, 0.0), (10.0, 12.0), (3.0, 12.0), (3.0, 100.0), (0.0, 100.0)],
         closed=True, facecolor="#F2F4F4", edgecolor="#7F8C8D", linewidth=1.0, zorder=1,
     )
     ax2.add_patch(aot_poly)
 
-    # Tiered AOT + Async Cranelift: x=3.0..7.2, y=22..88
-    ax2.add_patch(Rectangle((3.0, 22.0), 4.2, 66.0, facecolor="#EBF5FB", edgecolor="#1B6CA8", linewidth=1.1, zorder=1))
+    # Tiered AOT + Async Cranelift: x=3.0..7.2, y=12..88
+    ax2.add_patch(Rectangle((3.0, 12.0), 4.2, 76.0, facecolor="#EBF5FB", edgecolor="#1B6CA8", linewidth=1.1, zorder=1))
 
-    # Rust Edge + Embedded Java 25 C2: x=7.2..10.0, y=22..88
-    ax2.add_patch(Rectangle((7.2, 22.0), 2.8, 66.0, facecolor="#FDF2E9", edgecolor="#D95F02", linewidth=1.1, zorder=1))
+    # Rust Edge + Embedded Java 25 C2: x=7.2..10.0, y=12..88
+    ax2.add_patch(Rectangle((7.2, 12.0), 2.8, 76.0, facecolor="#FDF2E9", edgecolor="#D95F02", linewidth=1.1, zorder=1))
 
     # Pure JIT-Only top strip: x=3.0..10.0, y=88..100
     ax2.add_patch(Rectangle((3.0, 88.0), 7.0, 12.0, facecolor="#FEF5E7", edgecolor="#B9770E", linestyle="--", linewidth=1.2, zorder=2))
@@ -419,38 +419,38 @@ def chart_decision_map():
     ax2.text(
         6.5, 94.0,
         "Pure JIT Only: Narrow niche (known-hot, long-lived single-tenant compute).\nFails 4x–8x on cold / Zipfian tails.",
-        ha="center", va="center", fontsize=7.5, fontweight="bold", color="#7E5109", zorder=4,
+        ha="center", va="center", fontsize=6.6, fontweight="bold", color="#7E5109", zorder=4,
     )
     ax2.text(
-        6.5, 4.0,
-        "Amdahl / Bandwidth / Serial-Latency Floor (JIT cannot break DRAM or serial FP dependency walls)",
-        ha="center", va="center", fontsize=7.6, style="italic", color="#4D5656", zorder=4,
+        6.5, 2.0,
+        "Amdahl / Bandwidth / Serial-Latency Floor (JIT cannot break DRAM or serial FP walls)",
+        ha="center", va="center", fontsize=7.2, style="italic", color="#4D5656", zorder=4,
     )
 
-    # Plotted markers with clean non-overlapping offsets
+    # Plotted markers with clean non-overlapping offsets (y=16% for Web Part 2B, y=5% for Web Part 1 CRUD)
     markers = [
         # Pure AOT
-        (1.4, 72, "regex Literal (6.22x)", (1.4, 77), "#4D4D4D"),
-        (1.6, 51, "TPC-H Q6 (1.9% sel.)", (1.6, 56), "#4D4D4D"),
-        (1.5, 31, "Audio DSP (140-cyc serial)", (1.5, 36), "#4D4D4D"),
-        (4.5, 13, "Web Part 1 CRUD (+1.7%)", (4.5, 17.5), "#4D4D4D"),
-        (7.9, 13, "TPC-H Q12 (Join-bound)", (7.9, 17.5), "#4D4D4D"),
+        (1.4, 72, "regex Literal (6.22x)", (1.4, 76.5), "#4D4D4D"),
+        (1.6, 51, "TPC-H Q6 (1.9% sel.)", (1.6, 55.5), "#4D4D4D"),
+        (1.5, 31, "Audio DSP (140-cyc serial)", (1.5, 35.5), "#4D4D4D"),
+        (4.5, 5.0, "Web Part 1 CRUD (+1.7%)", (4.5, 7.6), "#4D4D4D"),
+        (8.1, 5.0, "TPC-H Q12 (Join-bound)", (8.1, 7.6), "#4D4D4D"),
         # Tiered AOT + Async Cranelift
-        (4.1, 71, "DataFusion Q1 (2.65x)", (4.1, 75.5), "#1B6CA8"),
-        (6.0, 68, "Datadog VRL (47.4x)", (6.0, 72.5), "#1B6CA8"),
-        (4.1, 51, "MiniJinja v3.1 (2.47x)", (4.1, 55.5), "#1B6CA8"),
-        (6.0, 48, "Run 20 Zipfian (2.24x)", (6.0, 52.5), "#1B6CA8"),
-        (5.1, 31, "Web Part 2B (+9.4%)", (5.1, 35.5), "#1B6CA8"),
+        (4.1, 69, "DataFusion Q1 (2.65x)", (4.1, 73.5), "#1B6CA8"),
+        (6.0, 66, "Datadog VRL (47.4x)", (6.0, 70.5), "#1B6CA8"),
+        (4.1, 48, "MiniJinja v3.1 (2.47x)", (4.1, 52.5), "#1B6CA8"),
+        (6.0, 44, "Run 20 Zipfian (2.24x)", (6.0, 48.5), "#1B6CA8"),
+        (5.1, 16.0, "Web Part 2B (+9.4%)", (5.1, 20.5), "#1B6CA8"),
         # Rust Edge + Java 25 C2
-        (8.6, 63, "Run 21 Mono/Bi PGO (7.89x)", (8.6, 68), "#D95F02"),
-        (8.6, 39, "Run 5 217-Rule Hot-Swap", (8.6, 44), "#D95F02"),
+        (8.6, 58, "Run 21 Mono/Bi\nPGO (7.89x)", (8.6, 63.0), "#D95F02"),
+        (8.6, 33, "Run 5 217-Rule\nHot-Swap", (8.6, 38.0), "#D95F02"),
     ]
     for mx, my, mlbl, (tx, ty), mcol in markers:
         ax2.scatter([mx], [my], color=mcol, edgecolor="white", s=48, zorder=5)
         ax2.text(
             tx, ty, mlbl,
             ha="center", va="bottom",
-            fontsize=7.5, fontweight="bold", color="#1C2833",
+            fontsize=7.3, fontweight="bold", color="#1C2833",
             bbox=dict(boxstyle="round,pad=0.14", fc="white", ec="none", alpha=0.82),
             zorder=6,
         )
