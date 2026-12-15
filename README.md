@@ -3,14 +3,14 @@
 [![CI](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml/badge.svg)](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
+> **Read the companion write-up:** [ch-abhinav.github.io/aot-jit](https://ch-abhinav.github.io/aot-jit/)
+
 ### TL;DR
 
-- **What we built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,490`-line `jit.rs` module) inside **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 9 Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
-- **What it beat:** DataFusion + Cranelift beats Stock DataFusion (`2.65x`), Polars 2.2 Streaming (`2.76x`), and DuckDB 2.0 (`3.55x`) on in-memory TPC-H Q1—and beats all three even on Cold Query #1 (`93.27 ms`). MiniJinja JIT passes `525 / 525` unmodified upstream tests, runs `2.47x` faster on a 50k-row HTML table, and Tiered AOT + Async Cranelift beats Pure Rust AOT by `1.96x–2.24x` on Zipfian traffic with `0` compiles on cold streams.
+- **What I built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,490`-line `jit.rs` module) inside **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 9 Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
+- **What it beat:** DataFusion + Cranelift beats Stock DataFusion (`2.65x`), Polars 2.2 Streaming (`2.76x`), and DuckDB 2.0 (`3.55x`) on in-memory TPC-H Q1—and beats all three even on Cold Query #1 (`40.68 ms` in-memory / `93.27 ms` Parquet). MiniJinja JIT passes `525 / 525` unmodified upstream tests, runs `2.47x` faster on a 50k-row HTML table, and Tiered AOT + Async Cranelift beats Pure Rust AOT by `1.96x–2.24x` on Zipfian traffic with `0` compiles on cold streams.
 - **Where it lost:** Low-selectivity SIMD scans (TPC-H Q6: Polars wins), join-bound plans (TPC-H Q12: DuckDB wins), serial FP latency chains (Run 17 audio DSP: `1.01x–1.06x`), DRAM bandwidth saturation (Run 22), and JVM C2 phase shifts (`70x–99x` deoptimization spikes in Run 21).
 - **The $N \times R$ rule of thumb:** Pure AOT wins below the $N \cdot R > C_{\text{comp}} / \Delta c$ break-even hyperbola and on hardware memory/latency walls; **Tiered AOT + Async Cranelift** dominates multi-tenant Zipfian data-plane IR; **Rust Edge + Embedded Java 25 C2** fits open OOP rule graphs and live class hot-swapping.
-
-This repository measures the exact boundary between ahead-of-time native binaries, lightweight embedded JIT compilation (`cranelift-jit`), and managed speculative JIT (`OpenJDK 25 HotSpot C2`) across 26 experiments, 9 production Rust crates, and 2 drop-in upstream engine integrations (**Apache DataFusion 56.0** and **`mitsuhiko/minijinja` v3.1.0**). Runtime specialization beats AOT interpretation when it eliminates dispatch, allocation, and intermediate-buffer passes—until workloads hit vectorized SIMD prefilters, sub-cliff payloads, DRAM bandwidth saturation, or serial latency chains. Neither pure AOT nor eager JIT survives multi-tenant Zipfian traffic alone; tiered **AOT cold-path + latency-gated async JIT hot-path** wins both throughput and P99.9 tail latency.
 
 ### 4-Regime Architecture Decision Matrix
 
@@ -21,7 +21,9 @@ This repository measures the exact boundary between ahead-of-time native binarie
 | **Open OOP rule graphs, hot-reloaded plugins, tight scalar/wire loops** | **Rust Front-Door + Embedded Java 25 C2** (`Panama FFM` / `JNI`) | Rust Tokio I/O + off-heap arenas (`-Xmx64m`), C2 loop peeling & `URLClassLoader` swap | `~28–86 ms` JVM boot, `+50–98 MB` RSS, C2 warmup & deopt cliffs |
 | **Pure managed business services (no native/off-heap bottleneck)** | **Pure Java 25 (Virtual Threads)** | Single toolchain, zero FFI boundary | Higher heap/GC RSS and lower HTTP framing throughput than Tokio |
 
-![When to Use AOT vs. Tiered AOT+JIT vs. Pure JIT](reports/figures/aot_vs_jit_decision_map.png)
+![Analytical Break-Even Phase Space](reports/figures/decision_phase_space.png)
+
+![4-Regime Architecture Selector](reports/figures/decision_architecture_selector.png)
 
 Full mathematical derivation and empirical verification of all 5 equations: [docs/analytical_cost_model.md](docs/analytical_cost_model.md).
 
@@ -42,7 +44,7 @@ A real `PhysicalOptimizerRule` (`WholeStageJitRule`) inside **Apache DataFusion 
 | **TPC-H Q6** (1.9% sel. filter) | In-Memory | 22.14 ms | 20.00 ms | 33.52 ms | **13.49 ms** | 19.00 ms | **Loss:** SIMD filter-scan bound (`Polars Streaming` wins) |
 | **TPC-H Q12** (Join + `CASE WHEN`) | In-Memory | 69.72 ms | 67.36 ms | 67.13 ms | 59.17 ms | **41.68 ms** | **Loss:** `HashJoinExec` > 95% of runtime (`DuckDB` wins) |
 
-- **Cold Query #1 & RSS:** Cranelift compiles in `1.3–2.3 ms` at `+0.1 MB` RSS overhead, beating Stock DF, Polars, and DuckDB even on Cold Q1 (`93.27 ms` vs. `125.75 ms` DuckDB / `140.31 ms` Stock DF). 1-thread DF + Cranelift (`71.22 ms`) beats 2-thread DuckDB (`154.00 ms`) and 2-thread Stock DF (`115.06 ms`) on Q1.
+- **Cold Query #1 & RSS:** Cranelift compiles in `1.3–2.3 ms` at `+0.1 MB` RSS overhead, beating Stock DF, Polars, and DuckDB even on Cold Q1—both **In-Memory Cold Q1 (`40.68 ms` vs. `106.26 ms` Polars / `111.04 ms` Stock DF / `118.02 ms` DuckDB)** and **Parquet Cold Q1 (`93.27 ms` vs. `125.75 ms` DuckDB / `140.31 ms` Stock DF)**. 1-thread DF + Cranelift (`71.22 ms`) beats 2-thread DuckDB (`154.00 ms`) and 2-thread Stock DF (`115.06 ms`) on Q1.
 - **Cross-OS Replication:** Verified on Windows AVX2 with real `K32GetProcessMemoryInfo` Peak RSS in [`results/grand_exp_a_windows_avx2.json`](results/grand_exp_a_windows_avx2.json) alongside the primary Xeon Sapphire Rapids dataset [`results/grand_exp_a_xeon_linux.json`](results/grand_exp_a_xeon_linux.json).
 
 ![Grand Experiment A TPC-H SF=1 Comparison](reports/figures/exp_a_tpch_q1_q6_q12.png)
@@ -55,7 +57,7 @@ Full `EXPLAIN` plans, ISA disassembly, 5%-NULL Arrow validity checks, and Amdahl
 
 Opt-in `--features jit` inside upstream `minijinja` (`+122 / -13` lines across 6 existing files plus [`overlay/minijinja/src/vm/jit.rs`](experiments/grand_exp_b_minijinja/overlay/minijinja/src/vm/jit.rs), zero upstream tests modified):
 
-- **Upstream Correctness Gates:** `525 / 525` unmodified upstream tests pass across all 84 workspace suites (`minijinja`, `minijinja-contrib`, `minijinja-autoreload`, `minijinja-cli`, `minijinja-embed`, and 106 doctests) at both `T=16` and `T=1` sync torture mode. *(Note: the `JIT_TIER1_RENDERS_TOTAL` telemetry counter was fixed to count actual `eval_with_jit` Tier-1 executions rather than `Drop for JitSlot`; re-run Gate 2 with `MINIJINJA_JIT_LOG_STATS` to refresh the archived pre-fix `635 / 911` coverage count.)*
+- **Upstream Correctness Gates:** `525 / 525` unmodified upstream tests pass across all 84 workspace suites (`minijinja`, `minijinja-contrib`, `minijinja-autoreload`, `minijinja-cli`, `minijinja-embed`, and 106 doctests) at both `T=16` and `T=1` sync torture mode.
 - **Throughput & Parity (SHA-256 identical):** `2.47x` on a 50k-row HTML table (`11.21 ms` vs. `27.69 ms` stock `Serde`), `1.49x` on upstream `loop_map_items`, and `1.01x` (`all_elements.html`, clean Tier 0 fallback).
 - **Zipfian Cache & RSS (`B3`, `K=1,000`, `M=100,000`):** Upgrading from FIFO (`1,574` compiles, `1,318` evictions) to **LFU-256 admission/eviction** achieved `8,742 req/s` (`1.84x` over Stock `4,748 req/s`), `0` evictions, lower P99.9 than both Stock and Eager (`2,330.9 µs` vs. `3,112.3 µs`), and `-42.7%` Peak RSS vs. Eager (`22.8 MiB` vs. `39.8 MiB`).
 - **Irreducible Semantics Cost:** Real `minijinja::Value` (`Arc` refcounting, `get_attr_fast`, `UndefinedBehavior`, dynamic `AutoEscape`) costs `3.98x` (`11.21 ms` vs. `2.82 ms` for the standalone typed-struct Cranelift JIT in Run 13).

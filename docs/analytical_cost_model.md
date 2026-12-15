@@ -104,7 +104,7 @@ Using Cranelift $C_{\text{comp}} \approx 250\ \mu\text{s}$, $W_{\text{tier}} = 0
 | $B = 2{,}048$ | $34.79\ \mu\text{s}$ | $12.49\ \mu\text{s}$ | $22.30\ \mu\text{s}$ | **$12$** | $T = 15$ (`62.3k req/s`) |
 | $B = 8{,}192$ | $133.10\ \mu\text{s}$ | $47.62\ \mu\text{s}$ | $85.48\ \mu\text{s}$ | **$3$** | $T = 5$ (`16.8k req/s`) |
 
-For **Java 25 C2** at $B = 512$, the Tier-0 interpreter valley plus C2 compile adds $C_{\text{comp}} + W_{\text{tier}} \approx 1{,}500\ \mu\text{s}$ with $\Delta = 3.33\ \mu\text{s}$, predicting $T_{\text{C2}}^* \approx 450$—explaining why `T=300` was right at the break-even edge (`1,781 ms` vs. Rust AOT `1,744 ms`) while Cranelift ($T^* \approx 53$) ran $2.04\times$ faster.
+For **Java 25 C2** at $B = 512$, the Tier-0 interpreter valley plus C2 compile adds $C_{\text{comp}} + W_{\text{tier}} \approx 1{,}500\ \mu\text{s}$ with $\Delta = 3.33\ \mu\text{s}$, predicting $T_{\text{C2}}^* \approx 450$—explaining why `T=300` was right at the break-even edge (`1,781 ms` vs. Rust AOT `1,709–1,744 ms`) while Cranelift ($T^* \approx 53$) ran $2.04\times$ faster.
 
 ---
 
