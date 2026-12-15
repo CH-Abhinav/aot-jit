@@ -22,6 +22,8 @@ All tests ran unmodified across the entire upstream `minijinja` Cargo workspace 
 
 Aggregated via atomic process-exit telemetry (`MINIJINJA_JIT_LOG_STATS`) across all 66 workspace test, doctest, and `minijinja-cli` processes during the 525-test Gate 2 run:
 
+> *Telemetry Bug Fix Note:* The snapshot below (`635 / 911` = `69.70%`) was recorded prior to moving `JIT_TIER1_RENDERS_TOTAL.fetch_add(1)` from `impl Drop for JitSlot` into `eval_with_jit(...)` (the `STATE_READY` hot execution path). In the fixed `overlay/minijinja/src/vm/jit.rs`, each individual Tier-1 execution increments the counter rather than once per dropped compiled slot; re-run `MINIJINJA_JIT_THRESHOLD=1 MINIJINJA_JIT_LOG_STATS=... cargo test --workspace --all-features` inside `.work/minijinja/` to regenerate `logs/gate2_stats_lines.log` with post-fix per-render counts.
+
 | Metric | Count | Share of Total Renders | 
 | ----- | ----- | ----- | 
 | **Tier-1 Compiled Templates** | **635** | — (vs. 173 unsupported templates) | 
@@ -131,7 +133,7 @@ Cell format: `Stock_med_ms / TieredT16_med_ms (Tiered_speedup / EagerT1_speedup)
 | **10,000** | 5.50/5.48 (1.00x / 1.61x) | 11.17/10.87 (1.03x / 1.85x) | 26.73/27.42 (0.97x / 2.01x) | 54.48/55.12 (0.99x / 2.07x) | 137.49/110.44 (**1.24x** / 2.12x) | 268.44/170.46 (**1.57x** / 2.14x) | 543.57/298.85 (**1.82x** / 2.16x) | 
 | **50,000** | 26.95/26.58 (1.01x / **2.01x**) | 52.77/53.42 (0.99x / **2.03x**) | 136.87/137.07 (1.00x / **2.13x**) | 273.44/274.40 (1.00x / **2.13x**) | 686.67/549.62 (**1.25x** / 2.14x) | 1361.27/862.47 (**1.58x** / 2.10x) | 2726.01/1513.40 (**1.80x** / 2.13x) | 
 
-*\*At `N=10, R=1..2`, total render time is `< 15 µs` (`~5 µs` allocator granularity), while every cell at `N >= 500, R < 16` collapses tightly to `0.97x–1.04x` before stepping cleanly to `1.17x–1.25x` (`R=25`), `1.44x–1.58x` (`R=50`), and `1.75x–1.85x` (`R=100`).*
+*\*At `N=10, R=1..2`, total render time is `< 15 µs` (`~5 µs` allocator granularity), while every cell at `N >= 500, R < 16` collapses tightly to `0.97x–1.04x` before stepping cleanly to `1.17x–1.25x` (`R=25`), `1.44x–1.58x` (`R=50`), and `1.75x–1.85x` (`R=100`). Note: `0.01/0.01 (1.76x*)`-style ratios are computed from unrounded sub-millisecond µs medians before 2-decimal-place ms display rounding.*
 
 ## 4. Honest Engineering Trade-Offs
 

@@ -43,7 +43,6 @@ static JIT_TIER0_GUARD_SKIPS_TOTAL: AtomicU64 = AtomicU64::new(0);
 static JIT_TIER0_UNSUPPORTED_RENDERS_TOTAL: AtomicU64 = AtomicU64::new(0);
 static JIT_TIER0_COLD_RENDERS_TOTAL: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(unix)]
 extern "C" fn dump_jit_stats_atexit() {
     let t1 = JIT_TIER1_RENDERS_TOTAL.load(Ordering::Relaxed);
     let g = JIT_TIER0_GUARD_SKIPS_TOTAL.load(Ordering::Relaxed);
@@ -78,20 +77,17 @@ extern "C" fn dump_jit_stats_atexit() {
 
 #[inline(always)]
 fn maybe_register_stats_atexit() {
-    #[cfg(unix)]
-    {
-        static REGISTERED: OnceLock<()> = OnceLock::new();
-        REGISTERED.get_or_init(|| {
-            if std::env::var_os("MINIJINJA_JIT_LOG_STATS").is_some() {
-                extern "C" {
-                    fn atexit(cb: extern "C" fn()) -> i32;
-                }
-                unsafe {
-                    atexit(dump_jit_stats_atexit);
-                }
+    static REGISTERED: OnceLock<()> = OnceLock::new();
+    REGISTERED.get_or_init(|| {
+        if std::env::var_os("MINIJINJA_JIT_LOG_STATS").is_some() {
+            extern "C" {
+                fn atexit(cb: extern "C" fn()) -> i32;
             }
-        });
-    }
+            unsafe {
+                atexit(dump_jit_stats_atexit);
+            }
+        }
+    });
 }
 
 /// Telemetry snapshot for benchmarks and diagnostics.
@@ -248,7 +244,6 @@ impl Drop for JitSlot {
         // Drop only runs after eviction has already nulled `entry` (unless sync-compiled).
         let ptr = self.entry.swap(ptr::null_mut(), Ordering::AcqRel);
         if !ptr.is_null() {
-            JIT_TIER1_RENDERS_TOTAL.fetch_add(1, Ordering::Relaxed);
             unsafe {
                 drop(Box::from_raw(ptr));
             }
@@ -2557,6 +2552,7 @@ pub(crate) fn eval_with_jit<'env, 'template>(
         let _guard = ReaderGuard(jit_slot);
         let ptr = jit_slot.entry.load(Ordering::Acquire);
         if !ptr.is_null() {
+            JIT_TIER1_RENDERS_TOTAL.fetch_add(1, Ordering::Relaxed);
             let artifact = unsafe { &*ptr };
             let mut state = State::new(
                 crate::vm::Context::new_with_frame(

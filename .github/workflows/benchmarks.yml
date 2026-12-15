@@ -1,0 +1,54 @@
+name: On-Demand Benchmark Suite
+
+# NOTE: GitHub-hosted runners exhibit noisy shared-vCPU variance.
+# CI benchmark runs are intended for regression tracking only, not publication numbers.
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Benchmark target to run
+        required: true
+        type: choice
+        default: run21
+        options:
+          - exp-a
+          - exp-b
+          - web
+          - run20
+          - run21
+          - run22
+
+jobs:
+  run-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Setup Python venv
+        run: make setup
+
+      - name: Run selected suite (${{ github.event.inputs.suite }})
+        run: make ${{ github.event.inputs.suite }}
+
+      - name: Upload results and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ github.event.inputs.suite }}
+          path: |
+            results/
+            experiments/grand_exp_b_minijinja/logs/
+          if-no-files-found: ignore

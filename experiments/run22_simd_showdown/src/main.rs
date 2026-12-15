@@ -332,5 +332,11 @@ fn main() {
         bench("Cranelift 0.116 Scalar (F64)", &a, &b, &c, &d, &mut out, cl_scalar);
         let (_m2, cl_simd) = build_cranelift_f64x2();
         bench("Cranelift 0.116 Explicit SIMD (2x F64X2)", &a, &b, &c, &d, &mut out, cl_simd);
+    } else {
+        bench("Rust AOT (-C target-cpu=native)", &a, &b, &c, &d, &mut out, eval_chunk_aot);
+        let (_m1, cl_scalar) = build_cranelift_scalar();
+        bench("Cranelift 0.116 Scalar (F64)", &a, &b, &c, &d, &mut out, cl_scalar);
+        let (_m2, cl_simd) = build_cranelift_f64x2();
+        bench("Cranelift 0.116 Explicit SIMD (2x F64X2)", &a, &b, &c, &d, &mut out, cl_simd);
     }
 }

@@ -59,6 +59,6 @@ public class DumpWorkloads {
         dump(outDir.resolve("run20_wl_1.bin").toString(), 2000, 60_000, 2048, numRows, 1.25, false, 404L);
         dump(outDir.resolve("run20_wl_2.bin").toString(), 2000, 20_000, 8192, numRows, 1.25, false, 505L);
         dump(outDir.resolve("run20_wl_3.bin").toString(), 4000, 20_000, 512, numRows, 0.0, true, 303L);
-        System.out.println("Dumped 4 workload binaries to " + outDir.resolve("run20_wl_*.bin"));
+        System.out.println("Dumped 4 workload binaries to " + outDir + File.separator + "run20_wl_*.bin");
     }
 }

@@ -22,14 +22,15 @@ mkdir -p "$(dirname "$TARGET_DIR")"
 
 if [[ -d "$TARGET_DIR/.git" ]]; then
     echo "Resetting existing minijinja checkout in $TARGET_DIR..."
+    git -C "$TARGET_DIR" config core.autocrlf false
     git -C "$TARGET_DIR" reset --hard HEAD
     git -C "$TARGET_DIR" clean -fd
 else
     rm -rf "$TARGET_DIR"
     echo "Shallow-cloning $UPSTREAM_URL into $TARGET_DIR..."
-    if ! git clone --filter=blob:none --no-checkout "$UPSTREAM_URL" "$TARGET_DIR" 2>/dev/null; then
+    if ! git clone -c core.autocrlf=false --filter=blob:none --no-checkout "$UPSTREAM_URL" "$TARGET_DIR" 2>/dev/null; then
         rm -rf "$TARGET_DIR"
-        git clone --no-checkout "$UPSTREAM_URL" "$TARGET_DIR"
+        git clone -c core.autocrlf=false --no-checkout "$UPSTREAM_URL" "$TARGET_DIR"
     fi
 fi
 

@@ -188,8 +188,8 @@ fn main() {
         ClosedOp::O4, ClosedOp::O5, ClosedOp::O6, ClosedOp::O7,
     ];
     let all_fn: [usize; 8] = [
-        fn_op0 as usize, fn_op1 as usize, fn_op2 as usize, fn_op3 as usize,
-        fn_op4 as usize, fn_op5 as usize, fn_op6 as usize, fn_op7 as usize,
+        fn_op0 as *const () as usize, fn_op1 as *const () as usize, fn_op2 as *const () as usize, fn_op3 as *const () as usize,
+        fn_op4 as *const () as usize, fn_op5 as *const () as usize, fn_op6 as *const () as usize, fn_op7 as *const () as usize,
     ];
 
     let mono_dyn: Vec<&dyn Op> = (0..BATCH_LEN).map(|_| all_dyn[0]).collect();

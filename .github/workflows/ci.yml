@@ -1,0 +1,118 @@
+name: CI Correctness & Parity Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  minijinja-upstream-gates:
+    name: MiniJinja Upstream Gates (T=16 & T=1) + mj_bench Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            experiments/grand_exp_b_minijinja/mj_bench
+
+      - name: Clone & patch upstream mitsuhiko/minijinja (f42734b)
+        run: bash experiments/grand_exp_b_minijinja/setup_minijinja.sh
+
+      - name: Gate 1 — Upstream workspace tests (default T=16)
+        working-directory: .work/minijinja
+        run: cargo test --workspace --all-features
+
+      - name: Gate 2 — Upstream workspace tests (torture T=1, sync JIT)
+        working-directory: .work/minijinja
+        env:
+          MINIJINJA_JIT_THRESHOLD: "1"
+        run: cargo test --workspace --all-features
+
+      - name: Build mj_bench (--release --features jit)
+        working-directory: experiments/grand_exp_b_minijinja/mj_bench
+        env:
+          RUSTFLAGS: -C target-cpu=native
+        run: cargo build --release --features jit
+
+  datafusion-parity-and-builds:
+    name: DataFusion Parity Gate + All Crate Builds + Run 21/22 Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            experiments/grand_exp_a_datafusion
+            experiments/realworld_web/rust_suite
+            experiments/run20_tiered_zipf/cranelift
+            experiments/run20_tiered_zipf/tiered_zipf
+            experiments/run21_pgo_deopt
+            experiments/run22_simd_showdown
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Generate normalized TPC-H SF=1 Parquet files
+        run: python experiments/grand_exp_a_datafusion/generate_tpch_sf1.py
+
+      - name: Compile Grand Experiment A Java ClassFile JIT
+        working-directory: experiments/grand_exp_a_datafusion/java
+        run: javac CompiledKernel.java WholeStageJitCompiler.java
+
+      - name: Run Grand Experiment A --verify (EXPLAIN plans + 6-way & 5%-NULL parity)
+        working-directory: experiments/grand_exp_a_datafusion
+        run: |
+          export RUSTFLAGS="-C target-cpu=native -C link-arg=-Wl,-rpath,$JAVA_HOME/lib/server"
+          cargo run --release -- --verify
+
+      - name: Build realworld_web (Maven Java + Rust suite)
+        run: |
+          mvn -f experiments/realworld_web/java_suite/pom.xml -q package
+          export RUSTFLAGS="-C target-cpu=native -C link-arg=-Wl,-rpath,$JAVA_HOME/lib/server"
+          cargo build --manifest-path experiments/realworld_web/rust_suite/Cargo.toml --release
+
+      - name: Build run20 (tiered_zipf + cranelift)
+        env:
+          RUSTFLAGS: -C target-cpu=native
+        run: |
+          cargo build --manifest-path experiments/run20_tiered_zipf/tiered_zipf/Cargo.toml --release
+          javac experiments/run20_tiered_zipf/tiered_zipf/DumpWorkloads.java experiments/run20_tiered_zipf/tiered_zipf/TieredZipfBench.java
+          cargo build --manifest-path experiments/run20_tiered_zipf/cranelift/Cargo.toml --release
+
+      - name: Run21 smoke & parity check (Rust + Java 25)
+        working-directory: experiments/run21_pgo_deopt
+        env:
+          RUSTFLAGS: -C target-cpu=native
+        run: |
+          cargo run --release
+          javac PgoDeoptBench.java
+          java PgoDeoptBench
+
+      - name: Run22 smoke & parity check (Rust + Java 25 Vector API)
+        working-directory: experiments/run22_simd_showdown
+        env:
+          RUSTFLAGS: -C target-cpu=native
+        run: |
+          cargo run --release
+          javac --add-modules jdk.incubator.vector SimdShowdownBench.java
+          java --add-modules jdk.incubator.vector SimdShowdownBench

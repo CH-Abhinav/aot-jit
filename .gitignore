@@ -9,5 +9,7 @@ _staging/
 *.db
 *.db-wal
 *.db-shm
+*.bin
 *.pending-snap
 *.zip
+results/grand_exp_a_results.json

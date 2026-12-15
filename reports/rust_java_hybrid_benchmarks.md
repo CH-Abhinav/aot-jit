@@ -40,7 +40,7 @@
 | **11** | 2D Compilation-Cliff Sweep ($N \times R$, 56 cells) | **Pure Rust** `< 2,000` row-iters / **Hybrid** `> 2,500` | `minijinja 2.x` vs. Hybrid (`N ∈ [10, 50k]`) | Pure Rust up to **50x** below cliff; Hybrid **4.52x** above | Identical SHA-256 across grid |
 | **12** | Rust-Hosted Binary + Embedded `libjvm.so` | **Rust -> JVM:** `0.00 ms` added boot wait (`130.5 ms` hidden) | Wave 1 JVM-parent runs (Runs 9–11) | Identical/faster throughput (`89.64 ms` Case B), tighter CI | Exact Wave 1 bitmasks & hashes |
 | **13** | 3-Way Counter-Test: `cranelift-jit 0.116` (Wave 1) | **Cranelift:** WAF `112.76 ms`, Case B `38.77 ms`, Tpl `2.82 ms` | Java C2 (`214.4 / 89.6 / 5.26 ms`) & Rust crates | **Cranelift 1.5x–2.3x > Java C2** on branchy/byte IRs | Exact Wave 1 SHA-256 parity |
-| **14** | 6-Way OLAP Showdown (20M Rows, 2T) | **Pure Java** `33.51 ms` (2 GB) / **Java->Rust** `36.50 ms` | Cranelift `49.07 ms` / Polars Streaming `85.35 ms` | **C2 flips Cranelift by 1.34–1.46x**; Hybrid cuts SD **8x** | `count=8,316,607`, exact sum |
+| **14** | 6-Way OLAP Showdown (20M Rows, 2T) | **Pure Java** `33.51 ms` (2 GB) / **Java->Rust** `36.50 ms` | Cranelift `49.07 ms` / Polars Streaming `85.35 ms` | **C2 flips Cranelift by 1.34–1.46x**; Hybrid cuts SD **8x** *(see Sec 8.2/8.3: non-interleaved without `target-cpu=native` `tzcnt`/`blsr`; interleaved native trials restored Hardcoded Rust AOT ahead while Cranelift & C2 tied at the DRAM wall)* | `count=8,316,607`, exact sum |
 | **15** | Dynamic Protobuf (`prost-reflect 0.14`, 2M msgs) | **Java 25 C2:** `56.33 ms` (`35.50M msgs/s`) | Cranelift `63.08 ms` / `prost-reflect` `1,507.94 ms` | **26.77x** > `prost-reflect`; **C2 1.12x > Cranelift** | Exact IEEE-754 bits & sums |
 | **16** | Dynamic NDJSON Query (`serde_json` DOM, 500k) | **Cranelift:** `80.23 ms` (`1,103.7 MiB/s`) | Java 25 C2 `127.38 ms` / `serde_json` `582.07 ms` | **7.26x** > `serde_json`; **Cranelift 1.59x > C2** | Exact SHA-256 (`4.42 MB` out) |
 | **17** | 16-Node Audio DSP (10M `f32`, 1-Sample Feedback) | **Serial-Latency Tie:** Cranelift `461.1 ms` / C2 `480.6 ms` | Rust `Vec<Box<dyn AudioNode>>` `487.31 ms` | **1.01x–1.06x** (OoO hides `dyn` behind ~140-cycle FP chain) | `max_abs_err = 0.000e0` |
@@ -153,7 +153,7 @@ While serving **`178,529 req/s`** continuously (`1,428,352` total requests), `V2
 
 ### Run 6: 20M-Row (640 MB) Columnar SQL Engine & Real Polars 2.2.0 Showdown
 
-Rust owns the 20,000,000-row (640 MB) contiguous columnar arrays off-heap; Java 25 uses `java.lang.classfile` to compile arbitrary runtime SQL expressions into fused JVM bytecode loops that C2 auto-vectorizes over Panama `MemorySegment`.
+Rust owns the 20,000,000-row (640 MB) contiguous columnar arrays off-heap; Java 25 uses `java.lang.classfile` to compile arbitrary runtime SQL expressions into fused native loops over Panama `MemorySegment`.
 
 #### Part A: Pure Rust Evaluators vs. Hybrid JIT (1 Thread, Query A, sum `13433561191.1322`)
 
@@ -239,7 +239,7 @@ The empirical boundaries across Runs 1–19 establish five concrete regimes wher
 With Runs 9–19 and Section 8's native-ISA audit complete, the remaining items require bare-metal hardware or specialized JVM builds unavailable in this container:
 1. **Bare-Metal Hardware Performance Counters (`perf stat`):** Capture IPC, L1/LLC cache misses, branch mispredictions, and DRAM bandwidth on the 8-op vs. 16-op Polars and DataFusion showdowns.
 2. **HotSpot Disassembly (`-XX:+PrintAssembly` with `hsdis`):** Dump C2's exact generated x86-64 loop for `JavaC2PhysicalExpr` to confirm 512-bit `zmm` vs. 256-bit `ymm` instruction emission directly.
-3. **Zero-Allocation Off-Heap Output Buffer for Java Template/VRL JITs:** Write escaped UTF-8 directly into a Rust `MemorySegment` buffer to verify whether Java's `13–43 ms` GC SD collapses to `< 1 ms`.
+3. **Safepoint vs. Cloud vCPU Preemption Isolation:** Pin bare-metal CPUs and log `-Xlog:gc,safepoint` to isolate C2 safepoint vs. cloud vCPU preemption jitter.
 4. **Concurrent Multi-Client Mixed Workloads:** Combine Tokio I/O + off-heap Arrow tables + concurrent live query compilation under multi-client load.
 
 
@@ -377,7 +377,7 @@ Evaluated the exact **20,000,000-row (640 MB) Arrow NULL Bitmaps + `WHERE price 
 | **Pure Rust (`Polars 2.2.0` Streaming, 2T)** | — | `85.35 ms` | `85.30 ± 0.38 ms` | `1.07 ms` | `1.00x` |
 | **Pure Rust (`Polars 2.2.0` Eager, 2T)** | — | `324.23 ms` | `359.62 ± 29.84 ms` | `83.38 ms` | `0.26x` |
 
-**The Compiler-Phase Split:** On branchy integer/byte workloads (WAF, structural regex, HTML templates), **Rust -> Cranelift** beat HotSpot C2 by `1.5x–2.3x` because it emits raw-pointer x86-64 with zero bounds checks or safepoints. On dense floating-point arithmetic loops (16-op OLAP SQL), **HotSpot C2 flipped the result and beat Cranelift by `1.34x–1.46x`** (`33.51–36.50 ms` vs. `49.07 ms`) because C2 performs aggressive loop unrolling and floating-point instruction scheduling that Cranelift omits for fast compilation. Meanwhile, **Java -> Rust** beat **Pure Java** on mean (`36.56 ms` vs `36.72 ms`), cut tail variance by **8x** (`0.78 ms` vs `6.22 ms` SD), and eliminated the 2 GB JVM heap requirement.
+**The Compiler-Phase Split:** On branchy integer/byte workloads (WAF, structural regex, HTML templates), **Rust -> Cranelift** beat HotSpot C2 by `1.5x–2.3x` because it emits raw-pointer x86-64 with zero bounds checks or safepoints. On dense floating-point arithmetic loops (16-op OLAP SQL), **HotSpot C2 flipped the result and beat Cranelift by `1.34x–1.46x`** (`33.51–36.50 ms` vs. `49.07 ms`) because C2 performs aggressive loop unrolling and floating-point instruction scheduling that Cranelift omits for fast compilation. Meanwhile, **Java -> Rust** beat **Pure Java** on mean (`36.56 ms` vs `36.72 ms`), cut tail variance by **8x** (`0.78 ms` vs `6.22 ms` SD), and eliminated the 2 GB JVM heap requirement. *(Audit note — see Section 8.2/8.3: Run 14 above was non-interleaved without `target-cpu=native` `tzcnt`/`blsr`; interleaved native trials restored Hardcoded Rust AOT ahead while Cranelift and Java C2 tied at the DRAM wall.)*
 
 ---
 

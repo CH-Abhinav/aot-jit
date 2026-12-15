@@ -236,6 +236,10 @@ All 6 engines executed back-to-back in 20 interleaved rounds ($r \in [1, 20]$) w
 | **Q_ADHOC** | Polars Streaming | 118.78 | 120.26 $\pm$ 1.96 | 4.19 | 113.50 | 129.45 | 140.1 | 0.83× | 
 | **Q_ADHOC** | Polars Eager | 272.22 | 272.58 $\pm$ 4.14 | 8.84 | 258.76 | 288.03 | 441.6 | 0.36× | 
 
+> **Replication & Scope Footnotes (Sections 6.1 / 6.2):**
+> 1. **DuckDB Q1 Mode A (`154.00 ms`) vs. Mode B (`118.25 ms`):** On the 2-vCPU Linux cloud VM, DuckDB ran faster scanning Snappy/dictionary-compressed Parquet than its pre-loaded uncompressed in-memory table under interleaved memory pressure. In the cross-platform Windows AVX2 replication (`results/grand_exp_a_windows_avx2.json`), no inversion occurred (in-memory ran faster than Parquet), and in both environments DF + Cranelift decisively beats DuckDB's fastest Q1 time (`2.73×–3.65×` in-memory, `1.25×` over Parquet on Xeon).
+> 2. **Low-Cardinality `GROUP BY` Scope:** Q1 (4 groups) and Q_ADHOC (21 groups) keep aggregate state L1-resident; high-cardinality `GROUP BY` (`100k+` groups) shifts execution toward LLC/hash-table latency rather than pure expression/accumulator throughput.
+
 ## 7. 1-Thread Control Run & Core Scaling (Mode A, 10 Interleaved Rounds)
 
 | Query | Engine | 1T Median (ms) | 2T Median (ms) | 1T $\to$ 2T Scaling | 
