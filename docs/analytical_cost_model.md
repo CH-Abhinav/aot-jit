@@ -1,6 +1,6 @@
 # An Analytical Cost Model for AOT vs. JIT vs. Tiered (AOT + JIT) Execution
 
-Rather than treating AOT vs. JIT as a language preference, every win, tie, and failure across all 26 experiments follows from **five composable equations** built on amortization, the hardware roofline model, Amdahl's Law, Zipfian workloads, and speculative deoptimization.
+Rather than treating AOT vs. JIT as a language preference, every win, tie, and failure across all 26 experiments is consistent with **five composable equations** built on amortization, the hardware roofline model, Amdahl's Law, Zipfian workloads, and speculative deoptimization.
 
 ---
 
@@ -31,7 +31,7 @@ This single inequality explains two immediate regimes:
 ### Empirical Verification (MiniJinja B5 & Run 13)
 * **Real Forked `minijinja v3.1.0` (Exp B2a & B5):** Measured $c_{\text{AOT}} = 554\ \text{ns/row}$ (`27.69 ms / 50k`), $c_{\text{JIT}} = 224\ \text{ns/row}$ (`11.21 ms / 50k`), so $\Delta c = 330\ \text{ns/row}$. With Cranelift $C_{\text{comp}} \approx 0.80\ \text{ms}$ and $W_{\text{tier}} = 0$:
   $$N \cdot R > \frac{800{,}000\ \text{ns}}{330\ \text{ns/row}} \approx 2{,}424\ \text{row-iterations}$$
-  **Measured B5 Eager (`T=1`) break-even contour across 3 orders of magnitude of $N$:**
+  **Measured B5 Eager (`T=1`) break-even contour across one order of magnitude of $N$ ($N = 50$ to $500$):**
   * $N=50,\ R=50 \implies N \cdot R = 2{,}500$: **$1.00\times$** (exact break-even)
   * $N=100,\ R=25 \implies N \cdot R = 2{,}500$: **$0.98\times$** (exact break-even)
   * $N=500,\ R=5 \implies N \cdot R = 2{,}500$: **$0.98\times$** (exact break-even)
@@ -67,8 +67,7 @@ $$S_{\text{e2e}} = \frac{1}{(1 - f_{\text{dyn}}) + \dfrac{f_{\text{dyn}}}{S_{\te
 ### Empirical Verification Across Full-Stack Workloads
 * **Web Part 1 (SQLite CRUD, 640 ops/req):** HTTP + SQLite consume $>95\%$ of request time ($f_{\text{dyn}} \approx 0.03$), so even a large kernel speedup yields $S_{\text{e2e}} = 1.017\times$ (`30.8k` $\to$ `31.3k req/s`).
 * **Web Part 2B (40k-op Dashboard):** Raising dynamic compute pushes $f_{\text{dyn}} \approx 0.14$, widening Cranelift's end-to-end lead to $S_{\text{e2e}} = 1.094\times$ (`7.16k` $\to$ `7.83k req/s`).
-* **DataFusion TPC-H Q1 (Parquet Mode B):** With $S_{\text{kern}} = 2.65\times$ (Mode A) and Snappy/Parquet decoding consuming $\approx 39\%$ of effective wall time ($f_{\text{dyn}} \approx 0.61$):
-  $$S_{\text{e2e}} = \frac{1}{0.39 + \frac{0.61}{2.65}} = 1.61\times \quad (\text{measured Mode B: } 151.78 / 94.33 = 1.61\times)$$
+* **DataFusion TPC-H Q1 (Parquet Mode B):** With $S_{\text{kern}} = 2.65\times$ (Mode A), the measured $\approx 50\ \text{ms}$ of shared Snappy/Parquet decoding out of Stock DataFusion's `151.78 ms` ($\approx 33\%$ fixed overhead, $f_{\text{dyn}} \approx 0.67$) predicts $S_{\text{e2e}} = \frac{1}{0.33 + 0.67 / 2.65} = 1.72\times$, within $\sim 7\%$ of the measured `151.78 / 94.33 = 1.61x` (which corresponds to an effective fitted $f_{\text{dyn}} \approx 0.61$ once Parquet batch-scheduling overhead is included).
 * **DataFusion TPC-H Q12 (Join-Dominated):** Unfused `HashJoinExec` consumes $>95\%$ of wall time ($f_{\text{dyn}} < 0.05$), bounding $S_{\text{e2e}} \le 1.04\times$ (measured: $1.04\times$).
 
 ---

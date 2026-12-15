@@ -39,7 +39,7 @@ Aggregated via atomic process-exit telemetry (`MINIJINJA_JIT_LOG_STATS`) across 
 
 * **6 existing upstream files touched:** `+122 / -13` lines (`Cargo.toml`, `environment.rs`, `lib.rs`, `output.rs`, `template.rs`, `vm/mod.rs`).
 
-* **1 new self-contained module:** `minijinja/src/vm/jit.rs` (**2,490 lines**).
+* **1 new self-contained module:** `minijinja/src/vm/jit.rs` (**2,640 lines**).
 
 * **Zero upstream test files modified.**
 

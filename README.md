@@ -7,7 +7,7 @@
 
 ### TL;DR
 
-- **What I built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,490`-line `jit.rs` module) inside **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 9 Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
+- **What I built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,640`-line `jit.rs` module) inside **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 9 Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
 - **What it beat:** DataFusion + Cranelift beats Stock DataFusion (`2.65x`), Polars 2.2 Streaming (`2.76x`), and DuckDB 2.0 (`3.55x`) on in-memory TPC-H Q1—and beats all three even on Cold Query #1 (`40.68 ms` in-memory / `93.27 ms` Parquet). MiniJinja JIT passes `525 / 525` unmodified upstream tests, runs `2.47x` faster on a 50k-row HTML table, and Tiered AOT + Async Cranelift beats Pure Rust AOT by `1.96x–2.24x` on Zipfian traffic with `0` compiles on cold streams.
 - **Where it lost:** Low-selectivity SIMD scans (TPC-H Q6: Polars wins), join-bound plans (TPC-H Q12: DuckDB wins), serial FP latency chains (Run 17 audio DSP: `1.01x–1.06x`), DRAM bandwidth saturation (Run 22), and JVM C2 phase shifts (`70x–99x` deoptimization spikes in Run 21).
 - **The $N \times R$ rule of thumb:** Pure AOT wins below the $N \cdot R > C_{\text{comp}} / \Delta c$ break-even hyperbola and on hardware memory/latency walls; **Tiered AOT + Async Cranelift** dominates multi-tenant Zipfian data-plane IR; **Rust Edge + Embedded Java 25 C2** fits open OOP rule graphs and live class hot-swapping.
@@ -84,9 +84,9 @@ An 8-way HTTP matrix (`Axum + Tokio + rusqlite`, `Javalin Virtual Threads + sqli
 | Benchmark Part | Architecture | Throughput | P99 Latency | Key Finding |
 | :--- | :--- | ---: | ---: | :--- |
 | **Part 1 (SQLite CRUD, 640 ops/req)** | **Rust + Cranelift JIT** (`9.4 MB` RSS) | **31,313 req/s** | **2.00** vs. 2.05 ms | **+1.7%** over Pure Rust AOT (`30,784 req/s`) — Amdahl-bounded by SQLite I/O |
-| **Part 1 (SQLite CRUD)** | **Rust -> Java 25 C2** vs. `Java -> Rust` | **28,046** vs. 19,963 req/s | **2.30** vs. 5.19 ms | Front-door law: **+41% RPS** and **2.3x–3.3x** lower P99 with Tokio at the edge |
+| **Part 1 (SQLite CRUD)** | **Rust -> Java 25 C2** (`Axum`) vs. `Java -> Rust` (`Javalin`) | **28,046** vs. 19,963 req/s | **2.30** vs. 5.19 ms | Combined HTTP+FFI edge: **+40.5% RPS** and **2.3x** lower P99 with Tokio at the edge |
 | **Part 2B (40k-op Dashboard)** | **Rust + Cranelift JIT** vs. Rust AOT / Pure Java | **7,830 req/s** | **7.44** vs. 7.84 / 36.36 ms | **+9.4%** over Pure Rust AOT (`7,159`) and **2.05x** over Pure Java (`3,818 req/s`) |
-| **Part 2B (40k-op Dashboard)** | **Rust -> Java C2** vs. `Java C2 -> Rust SQLite` | **7,268** vs. 5,359 req/s | **8.05** vs. 32.37 ms | **+35.6% RPS**, **4.0x** lower P99, and **7.4x** lower P99.9 (`Rust -> Java` wins) |
+| **Part 2B (40k-op Dashboard)** | **Rust -> Java C2** (`Axum`) vs. `Java C2 -> Rust SQLite` (`Javalin`) | **7,268** vs. 5,359 req/s | **8.05** vs. 32.37 ms | Combined HTTP+FFI edge: **+35.6% RPS**, **4.0x** lower P99, and **7.4x** lower P99.9 (`Rust -> Java` wins) |
 
 *(Earlier exploratory HTTP/FFM baselines and hybrid runs are archived in [`reports/rust_java_hybrid_benchmarks.md`](reports/rust_java_hybrid_benchmarks.md).)*
 

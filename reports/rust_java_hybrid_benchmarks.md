@@ -153,6 +153,8 @@ While serving **`178,529 req/s`** continuously (`1,428,352` total requests), `V2
 
 ### Run 6: 20M-Row (640 MB) Columnar SQL Engine & Real Polars 2.2.0 Showdown
 
+> *Errata (Post-Audit & Grand Experiment A):* Run 6 below tested a **non-interleaved typed-subset prototype** without `-C target-cpu=native` (`tzcnt`/`blsr`). See **Section 8.3** for the interleaved native-ISA reconciliation, and see [`reports/Grand_Experiment_A_TPCH_Report.md`](Grand_Experiment_A_TPCH_Report.md) for real end-to-end TPC-H SQL vs. Polars 2.2.0 (where Polars Streaming beats scalar JIT on low-selectivity Q6 scans).
+
 Rust owns the 20,000,000-row (640 MB) contiguous columnar arrays off-heap; Java 25 uses `java.lang.classfile` to compile arbitrary runtime SQL expressions into fused native loops over Panama `MemorySegment`.
 
 #### Part A: Pure Rust Evaluators vs. Hybrid JIT (1 Thread, Query A, sum `13433561191.1322`)
