@@ -3,6 +3,13 @@
 [![CI](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml/badge.svg)](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
+### TL;DR
+
+- **What we built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,490`-line `jit.rs` module) inside **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 9 Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
+- **What it beat:** DataFusion + Cranelift beats Stock DataFusion (`2.65x`), Polars 2.2 Streaming (`2.76x`), and DuckDB 2.0 (`3.55x`) on in-memory TPC-H Q1—and beats all three even on Cold Query #1 (`93.27 ms`). MiniJinja JIT passes `525 / 525` unmodified upstream tests, runs `2.47x` faster on a 50k-row HTML table, and Tiered AOT + Async Cranelift beats Pure Rust AOT by `1.96x–2.24x` on Zipfian traffic with `0` compiles on cold streams.
+- **Where it lost:** Low-selectivity SIMD scans (TPC-H Q6: Polars wins), join-bound plans (TPC-H Q12: DuckDB wins), serial FP latency chains (Run 17 audio DSP: `1.01x–1.06x`), DRAM bandwidth saturation (Run 22), and JVM C2 phase shifts (`70x–99x` deoptimization spikes in Run 21).
+- **The $N \times R$ rule of thumb:** Pure AOT wins below the $N \cdot R > C_{\text{comp}} / \Delta c$ break-even hyperbola and on hardware memory/latency walls; **Tiered AOT + Async Cranelift** dominates multi-tenant Zipfian data-plane IR; **Rust Edge + Embedded Java 25 C2** fits open OOP rule graphs and live class hot-swapping.
+
 This repository measures the exact boundary between ahead-of-time native binaries, lightweight embedded JIT compilation (`cranelift-jit`), and managed speculative JIT (`OpenJDK 25 HotSpot C2`) across 26 experiments, 9 production Rust crates, and 2 drop-in upstream engine integrations (**Apache DataFusion 56.0** and **`mitsuhiko/minijinja` v3.1.0**). Runtime specialization beats AOT interpretation when it eliminates dispatch, allocation, and intermediate-buffer passes—until workloads hit vectorized SIMD prefilters, sub-cliff payloads, DRAM bandwidth saturation, or serial latency chains. Neither pure AOT nor eager JIT survives multi-tenant Zipfian traffic alone; tiered **AOT cold-path + latency-gated async JIT hot-path** wins both throughput and P99.9 tail latency.
 
 ### 4-Regime Architecture Decision Matrix

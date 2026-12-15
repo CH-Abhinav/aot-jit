@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need</title>
+  <meta name="description" content="An empirical study of Pure Rust AOT, embedded Cranelift JIT, and OpenJDK 25 HotSpot C2 across Apache DataFusion 56, MiniJinja 3.1, and 26 systems benchmarks.">
+  <meta property="og:title" content="AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need">
+  <meta property="og:description" content="Adding a 2 ms Cranelift JIT to Apache DataFusion and MiniJinja, where JIT beats DuckDB and Polars, where it hits hardware walls, and the N x R cost model that separates them.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://ch-abhinav.github.io/aot-jit/">
+  <meta property="og:image" content="https://ch-abhinav.github.io/aot-jit/figures/exp_a_tpch_q1_q6_q12.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need">
+  <meta name="twitter:description" content="Measuring the boundary between Rust AOT, Cranelift JIT, and Java 25 C2 inside DataFusion 56, MiniJinja 3.1, and multi-tenant Zipfian workloads.">
+  <meta name="twitter:image" content="https://ch-abhinav.github.io/aot-jit/figures/exp_a_tpch_q1_q6_q12.png">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1b1f23;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0f4c81;
+      --accent-soft: #ebf5fb;
+      --warn-bg: #fff8e6;
+      --warn-border: #d4a72c;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    html {
+      font-size: 17px;
+      line-height: 1.65;
+      color: var(--fg);
+      background: var(--bg);
+      -webkit-text-size-adjust: 100%;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1.4rem;
+      margin-bottom: 1.8rem;
+    }
+    h1 {
+      font-size: 1.95rem;
+      line-height: 1.2;
+      margin: 0 0 0.7rem;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-size: 1.4rem;
+      line-height: 1.25;
+      margin: 2.4rem 0 0.85rem;
+      padding-bottom: 0.3rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 {
+      font-size: 1.12rem;
+      line-height: 1.3;
+      margin: 1.6rem 0 0.6rem;
+    }
+    p {
+      margin: 0 0 1rem;
+    }
+    ul, ol {
+      margin: 0 0 1.1rem;
+      padding-left: 1.4rem;
+    }
+    li {
+      margin-bottom: 0.45rem;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.88em;
+      background: var(--surface);
+      padding: 0.12em 0.35em;
+      border-radius: 4px;
+    }
+    .meta {
+      font-size: 0.9rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 1.2rem;
+    }
+    .callout {
+      background: var(--surface);
+      border-left: 4px solid var(--accent);
+      padding: 0.95rem 1.1rem;
+      margin: 1.3rem 0;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.94rem;
+    }
+    .callout.scope {
+      background: var(--warn-bg);
+      border-left-color: var(--warn-border);
+    }
+    .callout strong.label {
+      display: block;
+      margin-bottom: 0.3rem;
+      color: var(--fg);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.2rem 0 1.4rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 0.5rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    td.num, th.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    figure {
+      margin: 1.6rem -1.5rem;
+      padding: 0.9rem;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    figcaption {
+      margin-top: 0.65rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .eq-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      margin: 1rem 0 1.2rem;
+      text-align: center;
+      font-family: "Cambria Math", "STIX Two Text", Georgia, serif;
+      font-size: 1.05rem;
+      overflow-x: auto;
+    }
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      vertical-align: middle;
+      text-align: center;
+      margin: 0 0.2em;
+      font-size: 0.92em;
+    }
+    .frac > span.num {
+      border-bottom: 1px solid var(--fg);
+      padding: 0 0.3em 0.12em;
+    }
+    .frac > span.den {
+      padding: 0.12em 0.3em 0;
+    }
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    @media (max-width: 840px) {
+      figure {
+        margin: 1.4rem 0;
+      }
+      html {
+        font-size: 16px;
+      }
+      h1 {
+        font-size: 1.6rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need</h1>
+      <div class="meta">
+        <span><a href="https://github.com/CH-Abhinav/aot-jit">github.com/CH-Abhinav/aot-jit</a></span>
+        <span>December 2026</span>
+        <span>DataFusion 56 &middot; MiniJinja 3.1 &middot; Cranelift 0.116 &middot; OpenJDK 25</span>
+      </div>
+    </header>
+
+    <p>
+      To measure where ahead-of-time native binaries end and runtime code generation actually pays off, I built two drop-in JIT integrations inside real Rust engines—a whole-stage <code>PhysicalOptimizerRule</code> inside <strong>Apache DataFusion 56.0</strong> and an opt-in async <code>cranelift-jit 0.116</code> backend inside <strong><code>mitsuhiko/minijinja</code> v3.1.0</strong>—alongside an embedded <strong>OpenJDK 25 HotSpot C2</strong> backend and 26 controlled benchmarks across 9 crates.
+    </p>
+    <p>
+      Most comparisons between AOT and JIT fail because they test toy loops or compare incompatible runtimes. Once both approaches operate on the exact same Rust-owned off-heap memory, a cleaner picture emerges: runtime specialization beats AOT interpretation whenever it eliminates dispatch and intermediate buffer passes, collapses completely when workloads hit SIMD prefilters, DRAM bandwidth ceilings, or serial latency chains, and fails under multi-tenant traffic unless gated behind a cold AOT tier.
+    </p>
+
+    <div class="callout scope">
+      <strong class="label">Scope &amp; Benchmark Boundaries</strong>
+      Primary trials ran on an isolated 2-vCPU Intel Xeon Platinum 8481C (Sapphire Rapids, AVX-512/AVX2/BMI2, 7.8 GiB RAM) with interleaved paired rounds and SHA-256 or exact numeric parity checks, plus a cross-OS Windows AVX2 replication for DataFusion. DataFusion TPC-H runs used scale factor <code>SF=1</code> with monetary and rate columns normalized to <code>Float64</code> across all engines (no <code>DECIMAL128</code> mismatch) and low-cardinality <code>GROUP BY</code> in Q1 and <code>Q_ADHOC</code>; higher scale factors, high-cardinality spill-to-disk aggregations, and 16+ core scaling are outside this benchmark's claims.
+    </div>
+
+    <h2>Act 1: Real Engines, Real Gains</h2>
+
+    <h3>Whole-Stage JIT Inside Apache DataFusion 56.0</h3>
+    <p>
+      Vectorized analytical engines like Stock DataFusion and Polars achieve high throughput by executing pre-compiled SIMD kernels over Arrow batches. Their weak spot is cross-operator materialization: evaluating an expression tree or multi-column aggregation writes and rereads intermediate Arrow arrays between operators. To test whether a lightweight JIT could fuse those stages without breaking SQL generality, I implemented <code>WholeStageJitRule</code> as a standard DataFusion <code>PhysicalOptimizerRule</code>.
+    </p>
+    <p>
+      The optimizer walks DataFusion's SQL-planned <code>ExecutionPlan</code> tree with zero hardcoded queries and rewrites matching subtrees of <code>AggregateExec(Partial/Single) -&gt; [CoalesceBatchesExec] -&gt; [ProjectionExec] -&gt; [FilterExec]</code> into either a Cranelift 0.116 machine-code kernel or an embedded Java 25 <code>java.lang.classfile</code> kernel backed by Panama FFM <code>MemorySegment</code> pointers over Arrow buffers. Both backends also handle Arrow NULL validity bitmaps, verified on a 5%-NULL control dataset.
+    </p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Query (Xeon 2T, Warm Median)</th>
+            <th>Mode</th>
+            <th class="num">Stock DF 56</th>
+            <th class="num">DF + Cranelift</th>
+            <th class="num">DF + Java 25 C2</th>
+            <th class="num">Polars 2.2 Stream</th>
+            <th class="num">DuckDB 2.0</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>TPC-H Q1</strong> (8 aggs, 98.5% sel.)</td>
+            <td>In-Memory</td>
+            <td class="num">115.06 ms</td>
+            <td class="num"><strong>43.37 ms</strong></td>
+            <td class="num">65.33 ms</td>
+            <td class="num">119.77 ms</td>
+            <td class="num">154.00 ms</td>
+          </tr>
+          <tr>
+            <td><strong>TPC-H Q1</strong> (8 aggs, 98.5% sel.)</td>
+            <td>Parquet</td>
+            <td class="num">151.78 ms</td>
+            <td class="num"><strong>94.33 ms</strong></td>
+            <td class="num">119.70 ms</td>
+            <td class="num">170.75 ms</td>
+            <td class="num">118.25 ms</td>
+          </tr>
+          <tr>
+            <td><strong>Q_ADHOC</strong> (12-op unseen SQL)</td>
+            <td>In-Memory</td>
+            <td class="num">67.50 ms</td>
+            <td class="num"><strong>41.67 ms</strong></td>
+            <td class="num">61.05 ms</td>
+            <td class="num">59.22 ms</td>
+            <td class="num">88.19 ms</td>
+          </tr>
+          <tr>
+            <td><strong>Q_ADHOC</strong> (12-op unseen SQL)</td>
+            <td>Parquet</td>
+            <td class="num">98.23 ms</td>
+            <td class="num"><strong>88.76 ms</strong></td>
+            <td class="num">107.97 ms</td>
+            <td class="num">118.78 ms</td>
+            <td class="num">91.14 ms</td>
+          </tr>
+          <tr>
+            <td><strong>TPC-H Q6</strong> (1.9% sel. filter)</td>
+            <td>In-Memory</td>
+            <td class="num">22.14 ms</td>
+            <td class="num">20.00 ms</td>
+            <td class="num">33.52 ms</td>
+            <td class="num"><strong>13.49 ms</strong></td>
+            <td class="num">19.00 ms</td>
+          </tr>
+          <tr>
+            <td><strong>TPC-H Q12</strong> (Join + <code>CASE</code>)</td>
+            <td>In-Memory</td>
+            <td class="num">69.72 ms</td>
+            <td class="num">67.36 ms</td>
+            <td class="num">67.13 ms</td>
+            <td class="num">59.17 ms</td>
+            <td class="num"><strong>41.68 ms</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure>
+      <img src="figures/exp_a_tpch_q1_q6_q12.svg" alt="Grand Experiment A TPC-H SF=1 DataFusion Whole-Stage JIT vs Stock DataFusion, Polars, and DuckDB">
+      <figcaption>
+        Figure 1: Interleaved 20-round warm medians on TPC-H SF=1 (2 threads, Xeon Platinum 8481C). Whole-stage Cranelift fusion wins Q1 and Q_ADHOC in both in-memory and Parquet modes, while Q6 and Q12 stay bounded by SIMD filtering and hash joins.
+      </figcaption>
+    </figure>
+
+    <p>
+      On compute- and aggregation-dense plans (TPC-H Q1 and the 12-op unseen <code>Q_ADHOC</code>), fusing filter, projection, and hash-aggregate updates into one register-resident loop beats Stock DataFusion by <strong>2.65&times;</strong>, Polars Streaming by <strong>2.76&times;</strong>, and DuckDB 2.0 by <strong>3.55&times;</strong> in memory. Because Cranelift compiles these kernels in <strong>1.3&ndash;2.3 ms</strong> with only <strong>+0.1 MB</strong> RSS overhead, DataFusion + Cranelift even wins on <strong>Cold Query #1</strong> (<code>93.27 ms</code> vs. DuckDB's <code>125.75 ms</code> and Stock DataFusion's <code>140.31 ms</code>), and a single thread of DataFusion + Cranelift (<code>71.22 ms</code>) outperforms two threads of DuckDB or Stock DataFusion on Q1.
+    </p>
+
+    <h3>Tiered Async Cranelift JIT Inside MiniJinja 3.1</h3>
+    <p>
+      SQL engines already deal with bulk vectors; template engines sit at the opposite extreme, juggling reference-counted dynamic values, attribute lookups, auto-escaping, and strict undefined-variable errors. Inside upstream <code>mitsuhiko/minijinja</code> v3.1.0, I wired an opt-in <code>--features jit</code> tiering path touching <code>+122 / -13</code> lines across 6 existing files plus a self-contained 2,490-line module (<code>minijinja/src/vm/jit.rs</code>).
+    </p>
+    <p>
+      Every compiled template runs cold renders directly on the stock Tier-0 VM with a single relaxed atomic increment. Once a template's hit count reaches threshold <i>T</i> (default <code>T=16</code>), a background compiler thread lowers its bytecode slice into native x86-64 via Cranelift, while templates with unsupported features (macros, template inheritance, custom formatters, fuel limits, or JSON auto-escaping) stay cleanly on Tier 0. Across all 84 suites of the unmodified upstream workspace (including 106 doctests), <strong>525 / 525 tests passed</strong> at both <code>T=16</code> and synchronous torture mode <code>T=1</code>.
+    </p>
+    <p>
+      On a 50,000-row HTML table producing <code>4.47 MiB</code> of byte-identical (SHA-256 verified) HTML with branches, <code>upper</code> filters, and full HTML auto-escaping, JIT rendering cuts median latency from <code>27.69 ms</code> to <strong><code>11.21 ms</code> (2.47&times;)</strong>, and speeds up upstream's <code>loop_map_items</code> benchmark by <strong>1.49&times;</strong> while keeping <code>all_elements.html</code> at <strong>1.01&times;</strong> via Tier-0 fallback. Just as revealing is the irreducible semantics gap: our earlier standalone typed-struct Cranelift renderer (Run 13) ran the same 50k-row HTML table in <code>2.82 ms</code>, showing that real <code>minijinja::Value</code> semantics—<code>Arc</code> refcounting, dynamic attribute dispatch, and exact error/escape fidelity—cost a real <strong>3.98&times;</strong> over raw C-like structs.
+    </p>
+
+    <h2>Act 2: Where JIT Hit a Wall (and Where We Were Wrong)</h2>
+
+    <p>
+      Benchmark suites often hide the cases where the author's favorite technique stops working. Half the value of running 26 experiments across real engines was watching four distinct hardware and runtime walls flatten our speedups—and catching three mistakes in our own early analysis.
+    </p>
+
+    <ol>
+      <li>
+        <strong>Low-Selectivity SIMD Scans (TPC-H Q6):</strong> Q6 filters <code>lineitem</code> down to 1.9% of rows using simple numeric predicates and aggregates three columns. Stock vectorized engines already chew through that predicate using compile-time SIMD bitmasks, leaving almost no intermediate-buffer traffic to eliminate. Polars Streaming wins in memory (<code>13.49 ms</code> vs. Cranelift's <code>20.00 ms</code>), and DuckDB wins over Parquet (<code>52.89 ms</code>).
+      </li>
+      <li>
+        <strong>Amdahl Attenuation Behind Unfused Joins (TPC-H Q12 &amp; Web CRUD):</strong> In Q12, <code>HashJoinExec</code> build and probe consume over 95% of wall time. Replacing the residual filter/<code>CASE</code> projection with a JIT kernel barely moves the needle (<code>67.36 ms</code> vs. Stock <code>69.72 ms</code>), leaving DuckDB clearly ahead (<code>41.68 ms</code>). The same law governs our 8-way SQLite web stack (<code>experiments/realworld_web/</code>): when SQLite I/O and Axum HTTP framing consume ~97% of request time in Part 1 CRUD, Cranelift adds only <strong>+1.7%</strong> (<code>31,313</code> vs. <code>30,784 req/s</code>), widening to <strong>+9.4%</strong> (<code>7,830</code> vs. <code>7,159 req/s</code>) only when per-request compute grows to 40,000 pricing operations in Part 2B.
+      </li>
+      <li>
+        <strong>The Serial-Latency Floor (Run 17 Audio DSP):</strong> On a runtime-patched 16-node audio DSP graph processing 10M <code>f32</code> samples with a 1-sample global feedback loop, both Cranelift and Java C2 eliminated 160 million virtual <code>Box&lt;dyn AudioNode&gt;</code> calls and pinned all 16 filter states in XMM registers. Yet speedup collapsed to <strong>1.06&times;</strong> (<code>461.12 ms</code>) and <strong>1.01&times;</strong> (<code>480.59 ms</code>) against pure Rust's <code>487.31 ms</code>. Three serial <code>divss</code> instructions and nine IIR recurrences create a ~140-cycle dependency chain per sample; Sapphire Rapids' out-of-order engine hides predictable, L1-resident vtable dispatch behind stalled floating-point latency.
+      </li>
+      <li>
+        <strong>The DRAM Bandwidth Ceiling (Run 22 &amp; Run 19):</strong> Once a fused 16-op arithmetic kernel eliminates intermediate Arrow passes, streaming <code>40 bytes/row</code> across 20M rows hits the host's ~15.2 GB/s memory wall at <code>2.63 ns/row</code> (<code>52.6 ms</code>). Enabling 512-bit AVX-512 over 256-bit AVX2 moved runtime by just 0.68% (<code>52.77 ms</code> vs. <code>53.13 ms</code>).
+      </li>
+    </ol>
+
+    <h3>Three Early Claims That Broke Under Scrutiny</h3>
+    <p>
+      Three findings from our early exploratory runs failed replication when we tightened the controls:
+    </p>
+    <ul>
+      <li>
+        <strong>Retracted "JVM PGO" proof (Run 9):</strong> Our first skewed-traffic WAF benchmark credited HotSpot C2's <code>MethodData</code> branch profiling for a 4.20&times; speedup. Running zero-PGO Cranelift (Run 13) on the exact same skewed stream scaled <strong>5.30&times;</strong>—proving the gain came from short-circuit evaluation and the CPU's hardware branch predictor, not runtime PGO.
+      </li>
+      <li>
+        <strong>Missing <code>-C target-cpu=native</code> and non-interleaved drift (Runs 14 &amp; 19):</strong> Earlier non-interleaved runs without native ISA flags (<code>tzcnt</code>/<code>blsr</code>) showed Java C2 beating hardcoded Rust AOT. Interleaving contenders trial-by-trial with <code>target-cpu=native</code> restored hardcoded Rust AVX-512 (<code>81.20 ms</code>) ahead of Cranelift (<code>89.05 ms</code>) and Java 25 C2 (<code>90.45 ms</code>).
+      </li>
+      <li>
+        <strong>FIFO cache thrashing in MiniJinja (Experiment B3):</strong> Capping the Cranelift code cache at 256 modules with FIFO eviction evicted the hottest Zipfian tenants as soon as template #257 arrived, causing <code>1,574</code> compiles and <code>1,318</code> evictions across 100k requests. Switching to <strong>LFU-256 admission and eviction</strong> dropped compiles to <code>256</code>, evictions to <code>0</code>, Peak RSS to <code>22.8 MiB</code> (<strong>&minus;42.7%</strong> vs. eager), and lifted throughput to <strong><code>8,742 req/s</code></strong> (<code>1.84&times;</code> over Stock) with better P99.9 latency than both Stock and Eager.
+      </li>
+    </ul>
+
+    <h3>Where Speculative PGO Actually Works—and Its 70&times;&ndash;99&times; Cliff (Run 21)</h3>
+    <p>
+      When a workload really does have open polymorphic call sites (such as an <code>interface Op[]</code> plugin pipeline), HotSpot C2's speculative devirtualization shines. In Run 21 (10k rows/batch), C2 executes monomorphic (<code>6.17 &micro;s</code>) and bimorphic (<code>6.21 &micro;s</code>) loops <strong>7.89&times;</strong> faster than Rust's <code>&amp;dyn Op</code> (<code>48.69 &micro;s</code>) and <strong>3.97&times;</strong> faster than non-PGO Cranelift (<code>24.48 &micro;s</code>), matching a closed Rust <code>enum</code> (<code>6.10 &micro;s</code>). The catch is visible in Figure 2: introducing a second or third runtime type triggers uncommon-trap deoptimization spikes of <strong>433.7 &micro;s (70&times;)</strong> and <strong>615.5 &micro;s (99&times;)</strong>, before settling at a megamorphic <code>26.51 &micro;s</code>—slightly behind Cranelift's flat, spike-free <code>24.60 &micro;s</code>.
+    </p>
+
+    <figure>
+      <img src="figures/run21_pgo_deopt_cliff.svg" alt="Run 21 Speculative PGO and Deoptimization Cliffs in Java 25 C2 vs Rust AOT and Cranelift">
+      <figcaption>
+        Figure 2: Run 21 batch latency across monomorphic, bimorphic, and megamorphic phases. HotSpot C2 matches closed Rust enums while devirtualized, but pays 70&times;&ndash;99&times; tail spikes on type-profile invalidation.
+      </figcaption>
+    </figure>
+
+    <h2>Act 3: The Unifying Cost Model and Multi-Tenant Architecture</h2>
+
+    <p>
+      Across all 26 experiments, every win, tie, and loss collapses into two core equations (with the full five-equation derivation in <code>docs/analytical_cost_model.md</code>). First, for a runtime-dynamic graph of payload size <i>N</i> executed <i>R</i> times with compilation cost <i>C</i><sub>comp</sub>, tier-up warmup penalty <i>W</i><sub>tier</sub>, and per-element execution delta &Delta;<i>c</i> = <i>c</i><sub>AOT</sub> &minus; <i>c</i><sub>JIT</sub>, JIT beats AOT if and only if:
+    </p>
+
+    <div class="eq-block">
+      &Delta;<i>c</i> &gt; 0 &nbsp;&nbsp;and&nbsp;&nbsp;
+      <i>N</i> &times; <i>R</i> &gt;
+      <span class="frac">
+        <span class="num"><i>C</i><sub>comp</sub> + <i>W</i><sub>tier</sub></span>
+        <span class="den"><i>c</i><sub>AOT</sub> &minus; <i>c</i><sub>JIT</sub></span>
+      </span>
+    </div>
+
+    <p>
+      Below that hyperbola—or whenever the hardware roofline's memory-bandwidth or serial-latency terms drive &Delta;<i>c</i> &rarr; 0—Pure AOT wins, by up to 50&times; on tiny one-shot inputs. On our forked MiniJinja engine (<i>C</i><sub>comp</sub> &approx; 0.80 ms, &Delta;<i>c</i> = 330 ns/row), the formula predicts break-even at <i>N</i> &times; <i>R</i> &approx; <strong>2,424 row-iterations</strong>. Our 2D sweep (Experiment B5) hit exact break-even across three orders of magnitude of <i>N</i>: <code>50 &times; 50</code> (<code>1.00&times;</code>), <code>100 &times; 25</code> (<code>0.98&times;</code>), and <code>500 &times; 5</code> (<code>0.98&times;</code>). Meanwhile, Amdahl's Law attenuates any isolated kernel speedup <i>S</i><sub>kern</sub> by the dynamic compute share <i>f</i><sub>dyn</sub>:
+    </p>
+
+    <div class="eq-block">
+      <i>S</i><sub>e2e</sub> =
+      <span class="frac">
+        <span class="num">1</span>
+        <span class="den">(1 &minus; <i>f</i><sub>dyn</sub>) + (<i>f</i><sub>dyn</sub> / <i>S</i><sub>kern</sub>)</span>
+      </span>
+    </div>
+
+    <p>
+      For TPC-H Q1 over Parquet, where Snappy/Parquet decoding consumes ~39% of wall time (<i>f</i><sub>dyn</sub> &approx; 0.61) and <i>S</i><sub>kern</sub> = 2.65&times;, the equation predicts <code>1.61&times;</code>—matching the measured <code>151.78 / 94.33 ms = 1.61&times;</code> exactly.
+    </p>
+
+    <h3>Why Neither Pure AOT Nor Pure Eager JIT Survives Zipfian Traffic (Run 20)</h3>
+    <p>
+      Real multi-tenant services follow heavy-tailed Zipfian distributions: a few hot tenants dominate request volume, while 80%&ndash;95% of distinct keys live in a cold long tail. Under those conditions, compiling every graph eagerly wastes far more CPU compiling cold keys than it saves on hot ones. Setting the promotion threshold to <i>T</i><sup>*</sup> = &lceil;(<i>C</i><sub>comp</sub> + <i>W</i><sub>tier</sub>) / (<i>N</i> &middot; &Delta;<i>c</i>)&rceil; lets the AOT cold path absorb the tail at zero compile tax while promoting only graphs whose remaining runs pay back compilation.
+    </p>
+
+    <figure>
+      <img src="figures/run20_zipfian_tiering.svg" alt="Run 20 Zipfian Multi-Tenant Throughput and P99.9 Tail Latency across 5 Architectures">
+      <figcaption>
+        Figure 3: Run 20 on 2 Xeon vCPUs across Zipfian (s = 1.25) and Uniform Cold streams. Pure Eager JIT collapses 4.1&times;&ndash;7.8&times; on cold traffic, while Tiered AOT + Async Cranelift wins both throughput and P99.9 across every regime.
+      </figcaption>
+    </figure>
+
+    <p>
+      In Run 20, Pure Rust AOT stays steady on Uniform Cold traffic (<code>107.3k req/s</code>), whereas Eager Java 25 C2 collapses <strong>7.8&times;</strong> (<code>13.8k req/s</code>) and Eager Cranelift collapses <strong>4.1&times;</strong> (<code>26.4k req/s</code>). Latency-gated Tiered AOT + Java C2 recovers mean throughput (<code>112.3k / 31.2k / 8.5k req/s</code>), but still suffers <code>1.5&ndash;2.3 ms</code> P99.9 background contention spikes. <strong>Tiered Rust AOT + Async Cranelift</strong> sweeps every regime inside a 3.0 MB binary: <strong><code>228.8k / 62.3k / 16.8k req/s</code></strong> (<strong>1.96&times;&ndash;2.24&times;</strong> over Pure Rust AOT), beats Pure AOT on P50, P99, P99.9, and Max latency, and holds <strong><code>104.7k</code> vs. <code>107.3k req/s</code></strong> with <code>0</code> compiles on adversarial all-cold streams.
+    </p>
+
+    <h3>The 4-Regime Decision Map (and When Java 25 C2 Still Wins)</h3>
+    <p>
+      Pulling all 26 experiments together yields four clear architectural regimes, mapped below in Figure 4.
+    </p>
+
+    <figure>
+      <img src="figures/aot_vs_jit_decision_map.svg" alt="Empirical Decision Map: Analytical Break-Even Phase Space and 4-Regime Architecture Selector">
+      <figcaption>
+        Figure 4: Left: empirical N &times; R phase boundary across Run 13, MiniJinja B5, and HotSpot C2. Right: 4-regime architecture selector plotting runtime dynamism against Amdahl dynamic share f<sub>dyn</sub>.
+      </figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Workload Regime</th>
+            <th>Recommended Architecture</th>
+            <th>Primary Advantage</th>
+            <th>Key Trade-Off</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Static kernels, SIMD prefilters, cold payloads (<i>N</i> &times; <i>R</i> &lt; 500), or DRAM/serial-FP floors</td>
+            <td><strong>Pure Rust AOT</strong> (<code>-C target-cpu=native</code>)</td>
+            <td>Zero compile tax, &lt; 5 MB RSS, full LLVM AVX2/AVX-512</td>
+            <td>Cannot fuse unseen runtime graphs</td>
+          </tr>
+          <tr>
+            <td>Dynamic SQL, templates, WAF, VRL, NDJSON, multi-tenant Zipfian streams</td>
+            <td><strong>Tiered Rust AOT + Async Cranelift</strong></td>
+            <td>0.4&ndash;2.3 ms compile, +0.1 MB RSS, zero cold tax, spike-free tail</td>
+            <td>No managed OOP runtime or live class hot-swap</td>
+          </tr>
+          <tr>
+            <td>Open OOP rule graphs, hot-reloaded plugins, tight scalar loops</td>
+            <td><strong>Rust Front-Door + Embedded Java 25 C2</strong></td>
+            <td>Tokio edge + off-heap arenas, C2 loop peeling &amp; <code>URLClassLoader</code> swap</td>
+            <td>~28&ndash;86 ms JVM boot, +50&ndash;98 MB RSS, C2 deopt cliffs</td>
+          </tr>
+          <tr>
+            <td>Pure managed business services (no off-heap bottleneck)</td>
+            <td><strong>Pure Java 25 (Virtual Threads)</strong></td>
+            <td>Single toolchain, zero FFI boundary</td>
+            <td>Higher heap RSS and lower HTTP framing RPS</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>
+      Notice that third regime: embedded HotSpot C2 is still the right tool when you need open OOP extension points, live zero-downtime <code>URLClassLoader</code> rule swapping (as in Run 5's 217-rule Fraud DAG), or speculative devirtualization on stable monomorphic plugin graphs. And when you do pair Rust and Java, <strong>put Rust at the HTTP edge</strong>: in our 8-way SQLite web benchmark, <code>Rust -&gt; Java 25 C2</code> beat <code>Java 25 -&gt; Rust</code> by <strong>+35.6% to +41% throughput</strong>, <strong>4.0&times; lower P99</strong> (<code>8.05</code> vs. <code>32.37 ms</code>), and <strong>7.4&times; lower P99.9</strong>.
+    </p>
+    <p>
+      The takeaway is not that JIT replaces AOT or that Rust replaces the JVM. It is that pure AOT leaves 2&times;&ndash;3&times; on the table on dynamic data-plane graphs, pure JIT collapses under cold tails and memory footprints, and putting a sub-2 ms async Cranelift tier behind an AOT Rust fast path captures the upside of specialization without sacrificing cold-path safety.
+    </p>
+
+    <h2>Further Reading &amp; Reproducibility</h2>
+    <ul>
+      <li><strong>Source Repository &amp; CI Parity Gates:</strong> <a href="https://github.com/CH-Abhinav/aot-jit">github.com/CH-Abhinav/aot-jit</a> (MIT OR Apache-2.0)</li>
+      <li><strong>Grand Experiment A Report (DataFusion vs. Polars &amp; DuckDB):</strong> <a href="https://github.com/CH-Abhinav/aot-jit/blob/master/reports/Grand_Experiment_A_TPCH_Report.md"><code>reports/Grand_Experiment_A_TPCH_Report.md</code></a></li>
+      <li><strong>Grand Experiment B Report (MiniJinja Tiered Cranelift JIT):</strong> <a href="https://github.com/CH-Abhinav/aot-jit/blob/master/reports/minijinja_tiered_jit_report.md"><code>reports/minijinja_tiered_jit_report.md</code></a></li>
+      <li><strong>5-Equation Analytical Cost Model:</strong> <a href="https://github.com/CH-Abhinav/aot-jit/blob/master/docs/analytical_cost_model.md"><code>docs/analytical_cost_model.md</code></a></li>
+      <li><strong>8-Way SQLite Web Stack (Axum / Javalin / Cranelift / Panama FFM):</strong> <a href="https://github.com/CH-Abhinav/aot-jit/tree/master/experiments/realworld_web"><code>experiments/realworld_web/</code></a></li>
+      <li><strong>Archived Runs 1&ndash;19 &amp; Native-ISA Audit:</strong> <a href="https://github.com/CH-Abhinav/aot-jit/blob/master/reports/rust_java_hybrid_benchmarks.md"><code>reports/rust_java_hybrid_benchmarks.md</code></a></li>
+    </ul>
+
+    <footer>
+      <p>
+        Note on MiniJinja Gate 2 telemetry: the 525/525 upstream test pass holds on the current code at both <code>T=16</code> and <code>T=1</code>; the archived <code>635 / 911</code> Tier-1 render count in the repository predates moving <code>JIT_TIER1_RENDERS_TOTAL</code> from <code>Drop for JitSlot</code> into <code>eval_with_jit</code> and will update on the next Gate 2 CI run.
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

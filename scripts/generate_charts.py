@@ -4,6 +4,7 @@
 import json
 import os
 import pathlib
+import shutil
 import tempfile
 
 os.environ.setdefault("MPLCONFIGDIR", tempfile.gettempdir())
@@ -16,6 +17,7 @@ import numpy as np
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIG_DIR = REPO_ROOT / "reports" / "figures"
+DOCS_FIG_DIR = REPO_ROOT / "docs" / "figures"
 XEON_JSON = REPO_ROOT / "results" / "grand_exp_a_xeon_linux.json"
 
 plt.rcParams.update({
@@ -335,7 +337,7 @@ def chart_decision_map():
         (50, 50, "B5 (50x50: 1.00x)", (18, 180), "#0F4C81"),
         (100, 25, "B5 (100x25: 0.98x)", (180, 58), "#0F4C81"),
         (500, 5, "B5 (500x5: 0.98x)", (1050, 14), "#0F4C81"),
-        (50000, 1.15, "B2a (50k x 1: 2.01x Eager)", (4200, 2.2), "#1B6CA8"),
+        (50000, 1.15, "B2a (50k x 1: 2.01x Eager)", (2200, 5.2), "#1B6CA8"),
     ]
     for px, py, lbl, (tx, ty), col in pts:
         ax1.scatter([px], [py], color=col, edgecolor="white", s=55, zorder=5)
@@ -347,31 +349,31 @@ def chart_decision_map():
             fontsize=8.0,
             color="#1A252F",
             fontweight="bold",
-            bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#CCCCCC", alpha=0.9),
+            bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#CCCCCC", alpha=0.92),
             zorder=6,
         )
 
-    # TPC-H Q1 arrow at bottom-right (pointing toward N=6M, R=1)
+    # TPC-H Q1 arrow near R=1 at bottom-right (pointing off-scale toward N=6M, R=1)
     ax1.annotate(
         "TPC-H Q1 (N=6M, R=1: 2.65x) ->",
-        xy=(92000, 1.65),
-        xytext=(3800, 5.8),
+        xy=(96000, 1.42),
+        xytext=(5200, 2.05),
         va="center",
-        arrowprops=dict(arrowstyle="->", color="#1B6CA8", lw=1.5),
-        fontsize=8.0,
+        arrowprops=dict(arrowstyle="->", color="#1B6CA8", lw=1.4),
+        fontsize=7.7,
         color="#1B6CA8",
         fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#1B6CA8", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.20", fc="white", ec="#1B6CA8", alpha=0.94),
         zorder=6,
     )
 
     ax1.text(
-        13.0, 7.2,
+        12.5, 5.6,
         "Pure AOT Rust / C++\n(Zero compile tax;\nup to 50x faster on one-shots)",
-        fontsize=8.0,
+        fontsize=7.4,
         color="#333333",
         fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#BDC3C7", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.20", fc="white", ec="#BDC3C7", alpha=0.92),
         zorder=4,
     )
     ax1.text(
@@ -391,7 +393,7 @@ def chart_decision_map():
     ax1.set_xlabel(r"Payload Size $N$ (elements / rows per invocation, log scale)")
     ax1.set_ylabel(r"Reuse Count $R$ (invocations per graph, log scale)")
     ax1.set_title("Panel A: Analytical Break-Even Phase Space ($N \\times R$)", pad=10)
-    ax1.legend(loc="lower left", fontsize=7.6)
+    ax1.legend(loc="lower left", fontsize=7.2)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
 
@@ -418,16 +420,16 @@ def chart_decision_map():
     ax2.text(8.6, 84.5, "Rust Edge +\nJava 25 C2", ha="center", va="top", fontsize=8.8, fontweight="bold", color="#A63603", zorder=4)
     ax2.text(
         6.5, 94.0,
-        "Pure JIT Only: Narrow niche (known-hot, long-lived single-tenant compute).\nFails 4x–8x on cold / Zipfian tails.",
-        ha="center", va="center", fontsize=6.6, fontweight="bold", color="#7E5109", zorder=4,
+        "Pure JIT Only: Narrow niche (known-hot, long-lived compute).\nFails 4x-8x on cold / Zipfian tails.",
+        ha="center", va="center", fontsize=6.5, fontweight="bold", color="#7E5109", zorder=4,
     )
     ax2.text(
-        6.5, 2.0,
-        "Amdahl / Bandwidth / Serial-Latency Floor (JIT cannot break DRAM or serial FP walls)",
-        ha="center", va="center", fontsize=7.2, style="italic", color="#4D5656", zorder=4,
+        6.5, 2.1,
+        "Amdahl / DRAM / Serial-Latency Floor (JIT cannot break hardware walls)",
+        ha="center", va="center", fontsize=6.6, style="italic", color="#4D5656", zorder=4,
     )
 
-    # Plotted markers with clean non-overlapping offsets (y=16% for Web Part 2B, y=5% for Web Part 1 CRUD)
+    # Plotted markers with clean non-overlapping offsets (y=14% for Web Part 2B, y=5% for Web Part 1 CRUD)
     markers = [
         # Pure AOT
         (1.4, 72, "regex Literal (6.22x)", (1.4, 76.5), "#4D4D4D"),
@@ -440,9 +442,9 @@ def chart_decision_map():
         (6.0, 66, "Datadog VRL (47.4x)", (6.0, 70.5), "#1B6CA8"),
         (4.1, 48, "MiniJinja v3.1 (2.47x)", (4.1, 52.5), "#1B6CA8"),
         (6.0, 44, "Run 20 Zipfian (2.24x)", (6.0, 48.5), "#1B6CA8"),
-        (5.1, 16.0, "Web Part 2B (+9.4%)", (5.1, 20.5), "#1B6CA8"),
+        (5.1, 14.0, "Web Part 2B (+9.4%)", (5.1, 18.2), "#1B6CA8"),
         # Rust Edge + Java 25 C2
-        (8.6, 58, "Run 21 Mono/Bi\nPGO (7.89x)", (8.6, 63.0), "#D95F02"),
+        (8.6, 58, "Run 21 Mono/Bi\nPGO (7.89x)", (8.6, 62.5), "#D95F02"),
         (8.6, 33, "Run 5 217-Rule\nHot-Swap", (8.6, 38.0), "#D95F02"),
     ]
     for mx, my, mlbl, (tx, ty), mcol in markers:
@@ -478,6 +480,20 @@ def chart_decision_map():
     plt.close(fig)
 
 
+def export_docs_figures():
+    DOCS_FIG_DIR.mkdir(parents=True, exist_ok=True)
+    assets = [
+        "exp_a_tpch_q1_q6_q12.svg",
+        "exp_a_tpch_q1_q6_q12.png",
+        "run20_zipfian_tiering.svg",
+        "run21_pgo_deopt_cliff.svg",
+        "aot_vs_jit_decision_map.svg",
+    ]
+    for name in assets:
+        shutil.copy2(FIG_DIR / name, DOCS_FIG_DIR / name)
+    print("Exported", len(assets), "figures to", DOCS_FIG_DIR.as_posix())
+
+
 def main():
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     chart_exp_a()
@@ -485,6 +501,7 @@ def main():
     chart_run21()
     chart_decision_map()
     print("Generated 4 charts in", FIG_DIR.as_posix())
+    export_docs_figures()
 
 
 if __name__ == "__main__":

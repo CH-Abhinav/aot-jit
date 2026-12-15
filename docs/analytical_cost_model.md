@@ -117,7 +117,7 @@ $$k \le 2 \quad \text{and} \quad M \cdot \left(t_{\text{indirect}} - t_{\text{sp
 * **If $k \le 2$ (Monomorphic / Bimorphic):** HotSpot C2 beats non-PGO Cranelift `call_indirect` whenever the steady-state devirtualization gain outweighs the uncommon-trap deoptimization cost $C_{\text{deopt}}$.
   * **Run 21 Verification:** $t_{\text{indirect}} = 24.48\ \mu\text{s}$, $t_{\text{spec}} = 6.17\ \mu\text{s}$ ($\Delta = 18.31\ \mu\text{s/batch}$), and each phase shift costs $C_{\text{deopt}} \approx 434\text{--}616\ \mu\text{s}$ spike plus $\sim 5$ interpreter batches ($\approx 1{,}600\ \mu\text{s}$ total). Amortizing one deopt event requires only:
     $$M_{\text{recover}} = \left\lceil \frac{1{,}600}{18.31} \right\rceil \approx 88\ \text{batches}$$
-    —whereas any latency-critical SLA that cannot tolerate $66\times\text{--}100\times$ tail spikes ($434\text{--}616\ \mu\text{s}$) must reject speculative deoptimization regardless of mean throughput.
+    —whereas any latency-critical SLA that cannot tolerate $70\times\text{--}99\times$ tail spikes ($434\text{--}616\ \mu\text{s}$) must reject speculative deoptimization regardless of mean throughput.
 * **If $k > 2$ (Megamorphic):** HotSpot exceeds its `TypeProfileWidth = 2` inline cache and falls back to virtual dispatch ($t_{\text{C2,mega}} = 26.51\ \mu\text{s} > t_{\text{indirect}} = 24.60\ \mu\text{s}$), making non-PGO Cranelift strictly faster with zero deopt spikes.
 
 ---
