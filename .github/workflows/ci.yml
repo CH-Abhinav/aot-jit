@@ -2,7 +2,7 @@ name: CI Correctness & Parity Gates
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 env:

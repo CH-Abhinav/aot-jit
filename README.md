@@ -90,6 +90,7 @@ An 8-way HTTP matrix (`Axum + Tokio + rusqlite`, `Javalin Virtual Threads + sqli
   - [`experiments/run20_tiered_zipf/`](experiments/run20_tiered_zipf/) — Tiered AOT+JIT Zipfian multi-tenant benchmark (`tiered_zipf/` & `cranelift/`).
   - [`experiments/run21_pgo_deopt/`](experiments/run21_pgo_deopt/) — Speculative PGO & deoptimization cliff (`Rust &dyn/enum/Cranelift` vs. `Java 25 C2`).
   - [`experiments/run22_simd_showdown/`](experiments/run22_simd_showdown/) — SIMD vector-width & DRAM bandwidth showdown (`Rust AOT` / `Cranelift` vs. `Java 25 Panama Vector API`).
+- [`docs/analytical_cost_model.md`](docs/analytical_cost_model.md) — Analytical cost model deriving the $N \times R$ break-even hyperbola, hardware roofline bounds, Amdahl attenuation, optimal Zipfian threshold $T^*$, and speculative deoptimization inequality.
 - [`reports/`](reports/) — Published reports, figures, and [`reports/rust_java_hybrid_benchmarks.md`](reports/rust_java_hybrid_benchmarks.md) (archiving the earlier exploratory Runs 1–19 and Section 8 native-ISA/flag audits).
 - [`results/`](results/) — Saved Grand Experiment A JSONs (`grand_exp_a_xeon_linux.json` and `grand_exp_a_windows_avx2.json`).
 - [`scripts/generate_charts.py`](scripts/generate_charts.py) — Deterministic matplotlib figure generator for [`reports/figures/`](reports/figures/).
