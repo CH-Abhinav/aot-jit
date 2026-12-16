@@ -40,7 +40,7 @@
 | **11** | 2D Compilation-Cliff Sweep ($N \times R$, 56 cells) | **Pure Rust** `< 2,000` row-iters / **Hybrid** `> 2,500` | `minijinja 2.x` vs. Hybrid (`N ∈ [10, 50k]`) | Pure Rust up to **50x** below cliff; Hybrid **4.52x** above | Identical SHA-256 across grid |
 | **12** | Rust-Hosted Binary + Embedded `libjvm.so` | **Rust -> JVM:** `0.00 ms` added boot wait (`130.5 ms` hidden) | Wave 1 JVM-parent runs (Runs 9–11) | Identical/faster throughput (`89.64 ms` Case B), tighter CI | Exact Wave 1 bitmasks & hashes |
 | **13** | 3-Way Counter-Test: `cranelift-jit 0.116` (Wave 1) | **Cranelift:** WAF `112.76 ms`, Case B `38.77 ms`, Tpl `2.82 ms` | Java C2 (`214.4 / 89.6 / 5.26 ms`) & Rust crates | **Cranelift 1.5x–2.3x > Java C2** on branchy/byte IRs | Exact Wave 1 SHA-256 parity |
-| **14** | 6-Way OLAP Showdown (20M Rows, 2T) | **Pure Java** `33.51 ms` (2 GB) / **Java->Rust** `36.50 ms` | Cranelift `49.07 ms` / Polars Streaming `85.35 ms` | **C2 flips Cranelift by 1.34–1.46x**; Hybrid cuts SD **8x** *(see Sec 8.2/8.3: non-interleaved without `target-cpu=native` `tzcnt`/`blsr`; interleaved native trials restored Hardcoded Rust AOT ahead while Cranelift & C2 tied at the DRAM wall)* | `count=8,316,607`, exact sum |
+| **14** | 6-Way OLAP Showdown (20M Rows, 2T) *(Superseded — see Sec 8 & Grand Exp A)* | **Pure Java** `33.51 ms` (2 GB) / **Java->Rust** `36.50 ms` | Cranelift `49.07 ms` / Polars Streaming `85.35 ms` | **C2 flips Cranelift by 1.34–1.46x**; Hybrid cuts SD **8x** *(superseded by Sec 8.2/8.3 interleaved native trials & Grand Exp A)* | `count=8,316,607`, exact sum |
 | **15** | Dynamic Protobuf (`prost-reflect 0.14`, 2M msgs) | **Java 25 C2:** `56.33 ms` (`35.50M msgs/s`) | Cranelift `63.08 ms` / `prost-reflect` `1,507.94 ms` | **26.77x** > `prost-reflect`; **C2 1.12x > Cranelift** | Exact IEEE-754 bits & sums |
 | **16** | Dynamic NDJSON Query (`serde_json` DOM, 500k) | **Cranelift:** `80.23 ms` (`1,103.7 MiB/s`) | Java 25 C2 `127.38 ms` / `serde_json` `582.07 ms` | **7.26x** > `serde_json`; **Cranelift 1.59x > C2** | Exact SHA-256 (`4.42 MB` out) |
 | **17** | 16-Node Audio DSP (10M `f32`, 1-Sample Feedback) | **Serial-Latency Tie:** Cranelift `461.1 ms` / C2 `480.6 ms` | Rust `Vec<Box<dyn AudioNode>>` `487.31 ms` | **1.01x–1.06x** (OoO hides `dyn` behind ~140-cycle FP chain) | `max_abs_err = 0.000e0` |
@@ -364,7 +364,7 @@ This counter-test isolates the *exact* boundary between **JIT code generation** 
    - **Managed OOP plugin graphs, GC'd object ecosystems, and live hot-reloading:** Cranelift compiles low-level SSA IR, not arbitrary user-authored business logic with complex object graphs, polymorphic hierarchies, or zero-downtime `URLClassLoader` class swapping (Run 5's 217-rule Fraud DAG + live hot-swap).
 
 
-### Run 14 (6-Way OLAP Showdown): Pure Rust vs. Rust -> Cranelift vs. Cranelift -> Rust vs. Rust -> Java vs. Java -> Rust vs. Pure Java
+### Run 14 (6-Way OLAP Showdown): Pure Rust vs. Rust -> Cranelift vs. Cranelift -> Rust vs. Rust -> Java vs. Java -> Rust vs. Pure Java *(Superseded — see Section 8 & Grand Experiment A)*
 
 Evaluated the exact **20,000,000-row (640 MB) Arrow NULL Bitmaps + `WHERE price > 100.0 AND qty >= 3.0` + 16-Op FP Projection + `SUM`/`COUNT`** query on 2 vCPUs across **30 independent trials** for every architecture. All six architectures verified exact parity: `count = 8,316,607`, `sum = 8813527428.9677`.
 
@@ -448,7 +448,7 @@ Both Wave 3 tests target flagship real-world "Rewritten in Rust" production crat
 
 ---
 
-### Run 19: Apache DataFusion (`56.0.0`) — Drop-In `PhysicalExpr` Trait Plugin
+### Run 19: Apache DataFusion (`56.0.0`) — Drop-In `PhysicalExpr` Trait Plugin *(Superseded — see Section 8.1 & Grand Experiment A)*
 * **Workload:** 20,000,000 rows (`640 MB` input) stored in **2,442 real Apache Arrow `RecordBatch`es** (`8,192` rows/batch, DataFusion's default batch size), evaluating a 16-op floating-point arithmetic `PhysicalExpr` tree (`(((a*1.15 + b*0.85) - (c*0.42 + d*0.18)) * ((a + b) - c*0.25) + (d*2.5 - a*0.3)) * 0.5`) through the **exact same generic driver** (`Arc<dyn PhysicalExpr>::evaluate(&batch)` returning real Arrow `Float64Array`s, single-threaded).
 * **Hybrid Architecture:** Both `CraneliftPhysicalExpr` and `JavaC2PhysicalExpr` directly implement DataFusion's `PhysicalExpr` trait inside Rust (`JavaC2PhysicalExpr` embeds `libjvm.so` via JNI Invocation API, `jvm_init = 42.13 ms`), dynamically walking the stock DataFusion `BinaryExpr` AST once at compile time and handing raw Arrow buffer pointers to the JIT on each `RecordBatch`.
 * **Parity Check (Exact Bit-for-Bit Match across all 3 plugins):** `rows = 20,000,000`, `sum = 143285366688.8493`, `diff = 0.000e0`.

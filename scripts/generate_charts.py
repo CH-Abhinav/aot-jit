@@ -507,6 +507,74 @@ def chart_decision_map():
     plt.close(fig)
 
 
+def chart_bridge_rust_java():
+    # Canonical realworld_web Part 2B (40k-op dynamic pricing dashboard, 95R/5W SQLite WAL, Xeon 2 vCPUs)
+    engines = [
+        "Pure Rust AOT\n(Axum)",
+        "Rust + Cranelift\n0.116 (Axum)",
+        "Rust -> Java 25 C2\n(Axum + libjvm.so)",
+        "Java C2 -> Rust\n(Javalin + FFM)",
+        "Pure Java 25\n(Javalin VT)",
+    ]
+    rps = [7159, 7830, 7268, 5359, 3818]
+    p99 = [7.84, 7.44, 8.05, 32.37, 36.36]
+    colors = ["#4D4D4D", "#1B6CA8", "#D95F02", "#7570B3", "#A65628"]
+
+    x = np.arange(len(engines))
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9.8, 7.4))
+
+    b1 = ax1.bar(x, rps, width=0.52, color=colors, edgecolor="#222222", linewidth=0.6, zorder=3)
+    for bar, v in zip(b1, rps):
+        ax1.text(
+            bar.get_x() + bar.get_width() / 2.0,
+            v + 180,
+            f"{v:,} req/s",
+            ha="center",
+            va="bottom",
+            fontsize=9.0,
+            fontweight="bold",
+            color="#222222",
+        )
+    ax1.set_title("Throughput (req/s) — higher is better", pad=8)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(engines)
+    ax1.set_ylabel("Throughput (req/s)")
+    ax1.set_ylim(0, 9200)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+
+    b2 = ax2.bar(x, p99, width=0.52, color=colors, edgecolor="#222222", linewidth=0.6, zorder=3)
+    for bar, v in zip(b2, p99):
+        ax2.text(
+            bar.get_x() + bar.get_width() / 2.0,
+            v + 0.9,
+            f"{v:.2f} ms",
+            ha="center",
+            va="bottom",
+            fontsize=9.0,
+            fontweight="bold",
+            color="#222222",
+        )
+    ax2.set_title("P99 Tail Latency (ms) — lower is better", pad=8)
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(engines)
+    ax2.set_ylabel("P99 Latency (ms)")
+    ax2.set_ylim(0, 43)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+
+    fig.suptitle(
+        "Rust <-> Java Edge & Bridge Showdown: Part 2B 40k-Op SQLite WAL Dashboard (Xeon 2 vCPUs)",
+        fontsize=11.8,
+        fontweight="bold",
+        y=0.99,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.955])
+    for ext in ("png", "svg"):
+        fig.savefig(FIG_DIR / f"bridge_rust_java_comparison.{ext}", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
 def export_docs_figures():
     DOCS_FIG_DIR.mkdir(parents=True, exist_ok=True)
     assets = [
@@ -517,6 +585,7 @@ def export_docs_figures():
         "decision_phase_space.svg",
         "decision_architecture_selector.svg",
         "aot_vs_jit_decision_map.svg",
+        "bridge_rust_java_comparison.svg",
     ]
     for name in assets:
         shutil.copy2(FIG_DIR / name, DOCS_FIG_DIR / name)
@@ -531,7 +600,8 @@ def main():
     chart_decision_phase_space()
     chart_decision_architecture_selector()
     chart_decision_map()
-    print("Generated 6 charts in", FIG_DIR.as_posix())
+    chart_bridge_rust_java()
+    print("Generated 7 charts in", FIG_DIR.as_posix())
     export_docs_figures()
 
 

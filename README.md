@@ -7,7 +7,7 @@
 
 ### TL;DR
 
-- **What I built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,640`-line `jit.rs` module) inside **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 9 Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
+- **What I built:** A drop-in Whole-Stage JIT (`PhysicalOptimizerRule`) inside **Apache DataFusion 56.0**, an opt-in async Cranelift JIT (`--features jit`, `+122 / -13` lines across 6 existing files plus a `2,640`-line `jit.rs` module) in a fork of **`mitsuhiko/minijinja` v3.1.0**, and 26 experiments across 7 local benchmark crates and 10 ecosystem Rust crates comparing Pure Rust AOT, `cranelift-jit` `0.116`, and embedded `OpenJDK 25` HotSpot C2.
 - **What it beat:** DataFusion + Cranelift beats Stock DataFusion (`2.65x`), Polars 2.2 Streaming (`2.76x`), and DuckDB 2.0 (`3.55x`) on in-memory TPC-H Q1—and beats all three even on Cold Query #1 (`40.68 ms` in-memory / `93.27 ms` Parquet). MiniJinja JIT passes `525 / 525` unmodified upstream tests, runs `2.47x` faster on a 50k-row HTML table, and Tiered AOT + Async Cranelift beats Pure Rust AOT by `1.96x–2.24x` on Zipfian traffic with `0` compiles on cold streams.
 - **Where it lost:** Low-selectivity SIMD scans (TPC-H Q6: Polars wins), join-bound plans (TPC-H Q12: DuckDB wins), serial FP latency chains (Run 17 audio DSP: `1.01x–1.06x`), DRAM bandwidth saturation (Run 22), and JVM C2 phase shifts (`70x–99x` deoptimization spikes in Run 21).
 - **The $N \times R$ rule of thumb:** Pure AOT wins below the $N \cdot R > C_{\text{comp}} / \Delta c$ break-even hyperbola and on hardware memory/latency walls; **Tiered AOT + Async Cranelift** dominates multi-tenant Zipfian data-plane IR; **Rust Edge + Embedded Java 25 C2** fits open OOP rule graphs and live class hot-swapping.
@@ -18,7 +18,7 @@
 | :--- | :--- | :--- | :--- |
 | **Static kernels, SIMD prefilters, cold/one-shot payloads** (`N * R < 500`) | **Pure Rust AOT** (`-C target-cpu=native`) | Zero compile tax, `< 5 MB` RSS, full LLVM AVX2/AVX-512 auto-vectorization | Cannot fuse unseen runtime expressions/templates |
 | **Dynamic SQL, templates, WAF, VRL, NDJSON, multi-tenant streams** | **Tiered Rust AOT + Async Cranelift** (`0.116`) | `0.4–2.3 ms` compile, `+0.1 MB` RSS, raw pointer codegen, zero cold tax | No managed OOP runtime or live Java class hot-swap |
-| **Open OOP rule graphs, hot-reloaded plugins, tight scalar/wire loops** | **Rust Front-Door + Embedded Java 25 C2** (`Panama FFM` / `JNI`) | Rust Tokio I/O + off-heap arenas (`-Xmx64m`), C2 loop peeling & `URLClassLoader` swap | `~28–86 ms` JVM boot, `+50–98 MB` RSS, C2 warmup & deopt cliffs |
+| **Open OOP rule graphs, hot-reloaded plugins, tight scalar/wire loops** | **Rust Front-Door + Embedded Java 25 C2** (`Panama FFM` / `JNI`) | Rust Tokio I/O + off-heap arenas (`-Xmx64m`), C2 loop peeling & `URLClassLoader` swap | `~24–87 ms` JVM boot, `+50–98 MB` RSS, C2 warmup & deopt cliffs |
 | **Pure managed business services (no native/off-heap bottleneck)** | **Pure Java 25 (Virtual Threads)** | Single toolchain, zero FFI boundary | Higher heap/GC RSS and lower HTTP framing throughput than Tokio |
 
 ![Analytical Break-Even Phase Space](reports/figures/decision_phase_space.png)
@@ -53,9 +53,9 @@ Full `EXPLAIN` plans, ISA disassembly, 5%-NULL Arrow validity checks, and Amdahl
 
 ---
 
-### 2. Upstream `mitsuhiko/minijinja` v3.1.0 Tiered Async Cranelift JIT
+### 2. Forked `mitsuhiko/minijinja` v3.1.0 Tiered Async Cranelift JIT
 
-Opt-in `--features jit` inside upstream `minijinja` (`+122 / -13` lines across 6 existing files plus [`overlay/minijinja/src/vm/jit.rs`](experiments/grand_exp_b_minijinja/overlay/minijinja/src/vm/jit.rs), zero upstream tests modified):
+Opt-in `--features jit` in a fork of `minijinja` (`+122 / -13` lines across 6 existing files plus [`overlay/minijinja/src/vm/jit.rs`](experiments/grand_exp_b_minijinja/overlay/minijinja/src/vm/jit.rs), zero upstream tests modified):
 
 - **Upstream Correctness Gates:** `525 / 525` unmodified upstream tests pass across all 84 workspace suites (`minijinja`, `minijinja-contrib`, `minijinja-autoreload`, `minijinja-cli`, `minijinja-embed`, and 106 doctests) at both `T=16` and `T=1` sync torture mode.
 - **Throughput & Parity (SHA-256 identical):** `2.47x` on a 50k-row HTML table (`11.21 ms` vs. `27.69 ms` stock `Serde`), `1.49x` on upstream `loop_map_items`, and `1.01x` (`all_elements.html`, clean Tier 0 fallback).
