@@ -438,6 +438,9 @@
       </table>
     </div>
     <p class="table-note">
+      <strong>Isolated Peak RSS (Parquet Q1, Xeon 2T):</strong> Stock DF <code>61.4 MB</code> &middot; DF + Cranelift <code>61.5 MB</code> &middot; DuckDB <code>93.1 MB</code> &middot; DF + Java 25 C2 <code>142.1 MB</code> &middot; Polars Streaming <code>153.0 MB</code> (Polars Eager <code>1,188.1 MB</code>; from <a href="https://github.com/CH-Abhinav/aot-jit/blob/master/results/grand_exp_a_xeon_linux.json"><code>results/grand_exp_a_xeon_linux.json</code></a>).
+    </p>
+    <p class="table-note">
       *Note on DuckDB Q1 In-Memory (154.00 ms vs. 118.25 ms Parquet and 118.02 ms isolated Cold In-Memory): in the 6-engine interleaved Xeon Linux session, DuckDB's warm in-memory median was slower than both its Parquet scan and its own isolated cold in-memory run. I have not yet re-run DuckDB standalone in its own process on that Linux VM to isolate the cause, so read the matched-mode numbers conservatively: DF + Cranelift beats DuckDB by <strong>1.25&times;</strong> in matched Parquet mode (<code>94.33 ms</code> vs. <code>118.25 ms</code>), and beats Stock DataFusion by <strong>2.65&times;</strong> and Polars Streaming by <strong>2.76&times;</strong> in memory. On the Windows AVX2 laptop (<code>i7-8665U @ 1.90 GHz</code>, 2 threads, where Stock DataFusion ran Q1 in <code>252.57 ms</code> vs. <code>115.06 ms</code> on Xeon), no DuckDB inversion occurred (<code>275.91 ms</code> in-memory vs. <code>285.11 ms</code> Parquet; DF + Cranelift <code>69.22 ms</code> vs. Stock DF <code>252.57 ms</code> and Polars Streaming <code>196.80 ms</code> in memory, while Polars Streaming won Windows Parquet at <code>178.99 ms</code> vs. <code>192.62 ms</code>).
     </p>
 
@@ -578,6 +581,9 @@
     </div>
     <p class="table-note">
       *In Part 2B, the Java-edge configuration shown is <code>Java C2 -&gt; Rust SQLite</code> (Javalin + FFM); the sibling <code>Java VT -&gt; Rust + Cranelift</code> variant in <code>run_all_8.py</code> scored <code>5,620 req/s</code> with <code>20.14 ms</code> P99, which still trails both Axum stacks by 2.5&times;&ndash;2.7&times; on P99. Because <code>Rust -&gt; Java</code> uses Axum/Tokio and <code>Java -&gt; Rust</code> uses Javalin Virtual Threads (with different Java baselines between Part 1 and Part 2B), this measures the combined HTTP+FFI edge stack (+40.5% RPS in Part 1, +35.6% RPS and 4.0&times; lower P99 in Part 2B) rather than FFI direction in isolation.
+    </p>
+    <p class="table-note">
+      <strong>Peak RSS footprint:</strong> In Part 1, <code>Axum + Cranelift</code> ran at <code>9.4 MB</code> Peak RSS (vs. <code>-Xms128m -Xmx256m</code> configured on both the embedded-<code>libjvm.so</code> and <code>Javalin</code> JVM stacks in <code>run_all_8.py</code>). Across the archived Xeon HTTP suites in <a href="https://github.com/CH-Abhinav/aot-jit/blob/master/reports/rust_java_hybrid_benchmarks.md"><code>reports/rust_java_hybrid_benchmarks.md</code></a> (Runs 2, 4, and 5), Pure Rust Tokio/Axum servers held <code>0.9&ndash;6.1 MB</code> RSS, Rust + JVM hybrids took <code>65.9&ndash;98.6 MB</code>, and Pure Java 25 VT took <code>74.1&ndash;128.5 MB</code>.
     </p>
 
     <figure>
