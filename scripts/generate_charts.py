@@ -575,6 +575,98 @@ def chart_bridge_rust_java():
     plt.close(fig)
 
 
+def chart_og_preview():
+    data = json.loads(XEON_JSON.read_text(encoding="utf-8"))
+    mode_data = data["warm_mem_2t"]
+    queries = ["Q1", "Q_ADHOC", "Q6", "Q12"]
+    q_labels = [
+        "Q1\n(8 aggs, 98.5% sel.)",
+        "Q_ADHOC\n(12-op unseen SQL)",
+        "Q6\n(1.9% sel. filter)",
+        "Q12\n(HashJoin + CASE)",
+    ]
+    engines = [
+        ("stock_df", "Stock DataFusion 56", "#7F8C8D"),
+        ("df_cranelift", "DF + Cranelift JIT", "#1B6CA8"),
+        ("df_java25_c2", "DF + Java 25 C2", "#D95F02"),
+        ("polars_streaming", "Polars 2.2 Streaming", "#2CA02C"),
+        ("duckdb", "DuckDB 2.0", "#8E44AD"),
+    ]
+
+    fig, ax = plt.subplots(figsize=(10.0, 5.25))
+    x = np.arange(len(queries))
+    width = 0.145
+    offsets = (np.arange(len(engines)) - (len(engines) - 1) / 2.0) * width
+    max_val = max(mode_data[q][e[0]]["median_ms"] for q in queries for e in engines)
+
+    for idx, (eng_key, eng_label, color) in enumerate(engines):
+        vals = [mode_data[q][eng_key]["median_ms"] for q in queries]
+        bars = ax.bar(
+            x + offsets[idx],
+            vals,
+            width=width * 0.92,
+            label=eng_label,
+            color=color,
+            edgecolor="#222222",
+            linewidth=0.5,
+            zorder=3,
+        )
+        for bar, v in zip(bars, vals):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                v + max_val * 0.02,
+                f"{v:.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=8.3,
+                rotation=90,
+                color="#222222",
+            )
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(q_labels, fontsize=9.2)
+    ax.set_ylabel("Warm Median Latency (ms) — lower is better", fontsize=9.8)
+    ax.set_ylim(0, max_val * 1.25)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    fig.text(
+        0.5,
+        0.945,
+        "AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need",
+        ha="center",
+        va="top",
+        fontsize=12.8,
+        fontweight="bold",
+        color="#111111",
+    )
+    fig.text(
+        0.5,
+        0.880,
+        "DataFusion 56 Whole-Stage Cranelift JIT vs. Polars & DuckDB — TPC-H SF=1, In-Memory 2T",
+        ha="center",
+        va="top",
+        fontsize=9.6,
+        color="#444444",
+    )
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        ncol=5,
+        bbox_to_anchor=(0.5, 0.832),
+        fontsize=8.1,
+        columnspacing=1.1,
+        handletextpad=0.45,
+    )
+    fig.subplots_adjust(left=0.08, right=0.97, top=0.72, bottom=0.14)
+
+    DOCS_FIG_DIR.mkdir(parents=True, exist_ok=True)
+    fig.savefig(DOCS_FIG_DIR / "og_preview.png", dpi=120)
+    plt.close(fig)
+
+
 def export_docs_figures():
     DOCS_FIG_DIR.mkdir(parents=True, exist_ok=True)
     assets = [
@@ -601,7 +693,8 @@ def main():
     chart_decision_architecture_selector()
     chart_decision_map()
     chart_bridge_rust_java()
-    print("Generated 7 charts in", FIG_DIR.as_posix())
+    chart_og_preview()
+    print("Generated 7 charts + og_preview.png in", FIG_DIR.as_posix())
     export_docs_figures()
 
 
