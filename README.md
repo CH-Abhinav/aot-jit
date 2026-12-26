@@ -1,8 +1,11 @@
 # AOT Is What You Want, JIT Is What You Get, AOT + JIT Is What You Need
 
 [![CI](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml/badge.svg)](https://github.com/ch-abhinav/aot-jit/actions/workflows/ci.yml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
+[![Code License: Apache-2.0](https://img.shields.io/badge/code%20license-Apache--2.0-blue.svg)](LICENSE-APACHE)
+[![Research License: MIT](https://img.shields.io/badge/research%20license-MIT-green.svg)](LICENSE-MIT)
 
+> **In Progress (Rewriting This):** This README and the companion write-up ([ch-abhinav.github.io/aot-jit](https://ch-abhinav.github.io/aot-jit/)) are currently being rewritten to integrate two formal theory tracks alongside the empirical systems benchmarks. Code and research are now **bifurcated** with split licensing (**Apache-2.0** for all code, **MIT** for all research).
+>
 > **Read the companion write-up:** [ch-abhinav.github.io/aot-jit](https://ch-abhinav.github.io/aot-jit/)
 
 ### TL;DR
@@ -101,19 +104,38 @@ An 8-way HTTP matrix (`Axum + Tokio + rusqlite`, `Javalin Virtual Threads + sqli
 
 ---
 
+## Research Tracks (Bifurcated Theory & Papers — MIT License)
+
+Formal theory and papers live in [`research/`](research/), kept strictly separate from each other and from the empirical benchmark code in [`experiments/`](experiments/):
+
+| Track | Paper | Status | Summary |
+| :--- | :--- | :--- | :--- |
+| **Paper 1** | [`research/paper1_hybrid_partition_law/universal_hybrid_partition_law_v83.md`](research/paper1_hybrid_partition_law/universal_hybrid_partition_law_v83.md) | **Final Locked (v8.3)** | *The Universal Hybrid Partition Law of AOT-JIT Systems* — $S(\phi)$ proportion law, discrete-primary theory, $s=1$ efficiency cliff & $s=2$ asymmetry flip, Poissonized stability floor, Yao unknown-horizon bound vs. ETC, heterogeneous $(\Omega_k, q_k)$, multi-tier collapse, offline QKP, 35/35 Z3 SMT proofs, and canonical Xeon 8481C 5-suite validation. |
+| **Paper 2** | [`research/paper2_causal_specialization/laws_of_causal_specialization.md`](research/paper2_causal_specialization/laws_of_causal_specialization.md) | **In Progress (Draft / WIP)** | *The Laws of Causal Specialization* — **Still in process.** Information-theoretic foresight limits $\eta^*(s, B)$ (Computational Light Cone Law, $B_{\text{crit}}(s)$, Event-Horizon freeze, inverse-square law), Dynamical World Drift & Lindy Survival ($\binom{\gamma}{1/s}\gamma^{-1/s}$, $s\cdot\gamma=1$ hyperbola, freezing transition), blind HiGHS LP checks, and initial Xeon 8481C Cranelift validation. |
+
+*(Note: Verification scripts and raw JSON logs referenced inside Paper 1 and Paper 2 drafts—such as `verify_v8.py`, `m1_xeon_v82.json`, `verify_light_cone.py`, `light_cone_silicon_bench.rs`, `verify_world_drift.py`, and `Phase1.lean`–`Phase3.lean`—have not yet been vendored into this repository.)*
+
+---
+
 ## Repository Layout & Scope
 
-- `experiments/` holds the **6 canonical, interleaved, cross-platform suites** (each with its own independent `Cargo.toml` and `Cargo.lock` — no root Cargo workspace):
-  - [`experiments/grand_exp_a_datafusion/`](experiments/grand_exp_a_datafusion/) — Drop-in DataFusion 56 whole-stage JIT (`PhysicalOptimizerRule`) vs. Polars 2.2.0 & DuckDB 2.0.1 on TPC-H SF=1.
-  - [`experiments/grand_exp_b_minijinja/`](experiments/grand_exp_b_minijinja/) — Minimal patch, `overlay/minijinja/src/vm/jit.rs`, `setup_minijinja.sh`, `mj_bench/` (`B1–B5`), and Gate 1/2 + B1–B5 `logs/`.
-  - [`experiments/realworld_web/`](experiments/realworld_web/) — 8-way Axum / Javalin / Cranelift / Panama FFM SQLite WAL HTTP server matrix (`run_all_8.py`).
-  - [`experiments/run20_tiered_zipf/`](experiments/run20_tiered_zipf/) — Tiered AOT+JIT Zipfian multi-tenant benchmark (`tiered_zipf/` & `cranelift/`).
-  - [`experiments/run21_pgo_deopt/`](experiments/run21_pgo_deopt/) — Speculative PGO & deoptimization cliff (`Rust &dyn/enum/Cranelift` vs. `Java 25 C2`).
-  - [`experiments/run22_simd_showdown/`](experiments/run22_simd_showdown/) — SIMD vector-width & DRAM bandwidth showdown (`Rust AOT` / `Cranelift` vs. `Java 25 Panama Vector API`).
-- [`docs/analytical_cost_model.md`](docs/analytical_cost_model.md) — Analytical cost model deriving the $N \times R$ break-even hyperbola, hardware roofline bounds, Amdahl attenuation, optimal Zipfian threshold $T^*$, and speculative deoptimization inequality.
-- [`reports/`](reports/) — Published reports, figures, and [`reports/rust_java_hybrid_benchmarks.md`](reports/rust_java_hybrid_benchmarks.md) (archiving the earlier exploratory Runs 1–19 and Section 8 native-ISA/flag audits).
-- [`results/`](results/) — Saved Grand Experiment A JSONs (`grand_exp_a_xeon_linux.json` and `grand_exp_a_windows_avx2.json`).
-- [`scripts/generate_charts.py`](scripts/generate_charts.py) — Deterministic matplotlib figure generator for [`reports/figures/`](reports/figures/).
+The repository is split cleanly between **Apache-2.0 code** and **MIT research**:
+
+- **Code (`Apache-2.0`):**
+  - [`experiments/`](experiments/) — **6 canonical, interleaved, cross-platform benchmark suites** (each with its own independent `Cargo.toml` and `Cargo.lock` — no root Cargo workspace):
+    - [`experiments/grand_exp_a_datafusion/`](experiments/grand_exp_a_datafusion/) — Drop-in DataFusion 56 whole-stage JIT (`PhysicalOptimizerRule`) vs. Polars 2.2.0 & DuckDB 2.0.1 on TPC-H SF=1.
+    - [`experiments/grand_exp_b_minijinja/`](experiments/grand_exp_b_minijinja/) — Minimal patch, `overlay/minijinja/src/vm/jit.rs`, `setup_minijinja.sh`, `mj_bench/` (`B1–B5`), and Gate 1/2 + B1–B5 `logs/`.
+    - [`experiments/realworld_web/`](experiments/realworld_web/) — 8-way Axum / Javalin / Cranelift / Panama FFM SQLite WAL HTTP server matrix (`run_all_8.py`).
+    - [`experiments/run20_tiered_zipf/`](experiments/run20_tiered_zipf/) — Tiered AOT+JIT Zipfian multi-tenant benchmark (`tiered_zipf/` & `cranelift/`).
+    - [`experiments/run21_pgo_deopt/`](experiments/run21_pgo_deopt/) — Speculative PGO & deoptimization cliff (`Rust &dyn/enum/Cranelift` vs. `Java 25 C2`).
+    - [`experiments/run22_simd_showdown/`](experiments/run22_simd_showdown/) — SIMD vector-width & DRAM bandwidth showdown (`Rust AOT` / `Cranelift` vs. `Java 25 Panama Vector API`).
+  - [`scripts/generate_charts.py`](scripts/generate_charts.py), [`Makefile`](Makefile), `.github/` — Figure generation, build targets, and CI parity gates.
+- **Research (`MIT`):**
+  - [`research/`](research/) — Bifurcated theory compendiums: **Paper 1** (`v8.3` Final Locked) and **Paper 2** (*Laws of Causal Specialization*, **In Progress**).
+  - [`docs/analytical_cost_model.md`](docs/analytical_cost_model.md) — Concise 5-equation analytical cost model deriving the $N \times R$ break-even hyperbola, hardware roofline bounds, Amdahl attenuation, optimal Zipfian threshold $T^*$, and speculative deoptimization inequality.
+  - [`docs/index.html`](docs/index.html) & `docs/figures/` — Companion engineering write-up (**in progress / being rewritten**).
+  - [`reports/`](reports/) — Published reports, figures, and [`reports/rust_java_hybrid_benchmarks.md`](reports/rust_java_hybrid_benchmarks.md) (archiving the earlier exploratory Runs 1–19 and Section 8 native-ISA/flag audits).
+  - [`results/`](results/) — Saved Grand Experiment A JSONs (`grand_exp_a_xeon_linux.json` and `grand_exp_a_windows_avx2.json`).
 
 ---
 
@@ -177,9 +199,9 @@ make clean
 
 ## License
 
-This project is dual-licensed under either of:
+This repository splits licensing between **code** and **research**:
 
-- **MIT License** ([LICENSE-MIT](LICENSE-MIT))
-- **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
-
-at your option.
+| Work Category | Paths | License |
+| :--- | :--- | :--- |
+| **All Code** (benchmarks, harnesses, patches, scripts, build & CI files) | `experiments/`, `scripts/`, `Makefile`, `.github/` | **[Apache License, Version 2.0](LICENSE-APACHE)** (`Apache-2.0`) |
+| **All Research** (papers, proofs, write-ups, reports, figures, saved datasets) | `research/`, `docs/`, `reports/`, `results/` | **[MIT License](LICENSE-MIT)** (`MIT`) |

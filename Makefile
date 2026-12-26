@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 .PHONY: all check-env setup setup-minijinja exp-a exp-b web run20 run21 run22 clean
 
 SHELL := /usr/bin/env bash

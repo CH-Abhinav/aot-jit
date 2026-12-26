@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Generate publication-grade PNG + SVG figures for reports/figures/ and docs/figures/."""
 
 import json
